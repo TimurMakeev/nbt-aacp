@@ -48,10 +48,12 @@ static struct tcpc g_tc[3];
 
 static int mux_send_raw(const unsigned char* data, unsigned n)
 {
+    static unsigned failed;   /* the failures are logged up to 5 times: a write left with the stack fails at once (EIO) */
     unsigned actual = 0;
     const int rc = usb_xfer(&g_mux.u->mux_out, (void*)data, n, 2000, &actual);
     if (rc || actual != n) {
-        say("mux: send of %u bytes failed (%d, %u sent)", n, rc, actual);
+        if (failed++ < 5)
+            say("mux: send of %u bytes failed (%d, %u sent)", n, rc, actual);
         return -1;
     }
     return 0;
