@@ -14,10 +14,11 @@ assert len(options)==1 and options[0].get('id')=='829'
 assert xml.find(".//terminalUI[@id='13']/optionComponents/button") is options[0]
 assert xml.find(".//hmiState[@id='9071']/components/button[@id='9079']").get('action')=='704'
 assert xml.find(".//hmiAction[@id='704']").get('target')=='40'
-for model in [*range(4008,4169,20),4171]:
+assert xml.find(".//hmiState[@id='64']") is None
+for model in [4008,4028,4048,4068,4108,4128,4148,4168,4171]:
     assert xml.find(f".//raListModel[@id='{model}']").get('modelType')==('Tick' if model==4128 else 'Choice')
 assert xml.find(".//list[@id='4127'][@model='4128'][@action='4129']/properties/property[@id='6']").get('value')=='41,*'
-for model in [*range(4001,4162,20),4151]:
+for model in [4001,4021,4041,4061,4101,4121,4141,4161,4151]:
     assert xml.find(f".//raListModel[@id='{model}']").get('modelType')=='Language'
 for model in ['kDrModel+i','kLogModel[i]','kAboutSlotModel[i]']:
     assert 'updateLabel('+model+',' in plugin

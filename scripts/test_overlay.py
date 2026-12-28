@@ -39,6 +39,8 @@ static void box_put(void){g_sub.box_in=1;g_sub.upload=1;}
 static void sub_commit(void){if(g_sub.upload)clock_ms+=9;g_sub.upload=0;}
 static void notice_on_top(void){}
 static void vol_policy(long long now){volumes++;}
+static int palettes;
+static void vol_palette_sync(void){assert(++palettes==volumes);}
 ''' + section('static void panel_policy(void)\n{', '/* ---- the stability notice') + r'''
 int main(void){
     for(int i=0;i<sizeof(tile);i++)tile[i]=i+1;
@@ -59,7 +61,7 @@ int main(void){
     panel_policy();assert(drawn==1&&settings==1&&!g_sub.box_in);
     hide=0;panel_policy();assert(drawn==1 && g_sub.box_in && settings==1);
     assert(clock_ms==1009);
-    panel_policy();assert(drawn==1&&volumes==3);
+    panel_policy();assert(drawn==1&&volumes==3&&palettes==3);
     hide=1;panel_policy();assert(!g_sub.box_in);
     hide=0;panel_policy();assert(drawn==1&&!g_sub.box_in);
     g_win.shown=0;clock_ms+=1100;hide=0;panel_policy();

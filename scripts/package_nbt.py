@@ -1,5 +1,5 @@
 from pathlib import Path as P
-from build_mac_zig import ROOT, STABLE_NAME, STABLE_DIGEST, VERSION
+from build_mac_zig import VERSION
 import hashlib,json,shutil,sys,xml.etree.ElementTree as ET, zipfile,io
 stock=P(sys.argv[1])/'payload'
 work=P(sys.argv[3])
@@ -8,16 +8,8 @@ out=kit/'payload'
 sha=lambda b:hashlib.sha256(b).hexdigest()
 manifest=json.loads((stock/'manifest.json').read_text())
 # Actions test builds omit the run number in the stock manifest.
-assert manifest['version']=='2026.12.27-93818d72+CLEAN'
+assert manifest['version']=='2026.12.28-ab18376c+CLEAN'
 manifest['version']=VERSION
-# Retain the fixes on main after the Waze branch fork. Zig does not build
-# native_service or nbt_wifi. A custom cluster, when present, takes priority.
-stable_kit = ROOT/'build'/(STABLE_NAME+'.zip')
-if sha(stable_kit.read_bytes()) != STABLE_DIGEST:
-    sys.exit('Wrong upstream #174 archive SHA-256')
-with zipfile.ZipFile(stable_kit) as z:
-    stable = {name:z.read(STABLE_NAME+'/payload/'+name)
-              for name in ('slot/native_service','slot/nbt_wifi','slot/nbt_cluster')}
 out.mkdir(parents=True,exist_ok=True)
 for name in ['nbt_aa_installer.py','test_installer_guard.py']:shutil.copyfile(P('installer')/name,kit/name)
 def remote(b):
@@ -55,7 +47,7 @@ for e in manifest['files']:
  name=e['source']
  orig=(stock/name).read_bytes()
  assert sha(orig)==e['sha256'] and len(orig)==e['size']
- data=stable.get(name,orig)
+ data=orig
  if (camera_cluster and name=='slot/nbt_cluster') or name in ('slot/nbt_decoder','slot/nbt_carplay','slot/libNbtAndroidAutoMain.so','slot/nbt_knob','slot/oneplus_native'):
     data=(programs/P(name).name).read_bytes()
  elif name=='slot/nbt_notice.font':
@@ -82,8 +74,6 @@ for e in manifest['files']:
                 for e in page.findall('components/*') if e.tag!='label']
                 for page in root.iter('hmiState')}
     expected,actual=settings_pages(a),settings_pages(b)
-    # The upstream #174 change removed this checkbox from Developer Options.
-    expected['77'].remove(('checkbox','4530','4531','4532'))
     actual.pop('9071')
     actual['68'].remove(('checkbox','3920','3921','3922'))
     pad=actual['68'].index(('checkbox','908','909','910'))
@@ -93,7 +83,7 @@ for e in manifest['files']:
     assert b.find(".//hmiState[@id='40']").get('parentId')=='9071'
     assert b.find(".//hmiState[@id='68']/components/checkbox[@id='3920']").get('action')=='3921'
     assert b.find(".//terminalUI[@id='13']").get('parentId')=='9071'
-    assert {e.get('action') for e in b.iter('checkbox')}==({e.get('action') for e in a.iter('checkbox')}-{'4531'})|{'3921','912'}
+    assert {e.get('action') for e in b.iter('checkbox')}=={e.get('action') for e in a.iter('checkbox')}|{'3921','912'}
  elif name=='slot/NbtAndroidAuto_ALL_Images.zip':
     data=(work/'res'/P(name).name).read_bytes()
     with zipfile.ZipFile(io.BytesIO(data)) as images:
@@ -115,6 +105,9 @@ for e in manifest['files']:
  e.update(size=len(data),sha256=sha(data))
  (out/name).parent.mkdir(parents=True,exist_ok=True)
  (out/name).write_bytes(data)
-assert len(changed)==13 and set(stable).issubset(changed), changed
+expected_changes = {'slot/'+n for n in ('nbt_decoder','nbt_carplay','libNbtAndroidAutoMain.so','nbt_knob',
+    'oneplus_native','nbt_notice.font','nbt_remote','NbtAndroidAuto.xml','NbtAndroidAuto_ALL_Images.zip','NbtAndroidAuto_ALL_Texts.zip')}
+if camera_cluster:expected_changes.add('slot/nbt_cluster')
+assert set(changed)==expected_changes, changed
 print('Changed',changed)
 (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')

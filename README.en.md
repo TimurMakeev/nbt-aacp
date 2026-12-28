@@ -1,15 +1,12 @@
 # BMW NBT · CarPlay & Android Auto
 
-**English** · [Русский](README.md) · **[Download 176.2](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.2)** · [Compatibility](#compatibility) · [Installation](#install)
+**English** · [Русский](README.md) · **[Releases](https://github.com/TimurMakeev/nbt-aacp/releases)** · [Compatibility](#compatibility) · [Installation](#install)
 
 This independent fork of [valinet/nbt-aacp](https://github.com/valinet/nbt-aacp) integrates phone projection with the original BMW NBT menus in iDrive 4. You can check the connection, change settings before plugging in a phone and choose what opens when you return to Multimedia.
 
-> [!WARNING]
-> Build 176.2 is a pre-release. The interface was checked in an NBT emulator. This build has not been tested in a car. Installation changes the head unit software and can leave it unusable. Read the [known limitations](#known-limitations) and [disclaimer](#disclaimer-and-limitation-of-liability) first.
-
 ## Connecting a phone
 
-| Original · valinet #176 | This fork · 176.2 |
+| Original · valinet #176 | This fork |
 | --- | --- |
 | [![Original connection page with the OPTION shortcut](docs/images/idrive/upstream-176.png)](docs/images/idrive/upstream-176.png) | [![Native iDrive connection page with Settings selected](docs/images/idrive/connection-en.png)](docs/images/idrive/connection-en.png) |
 | The full-screen prompt directs you to the OPTION button. | Select **Settings** with the iDrive controller, even with no phone connected. |
@@ -24,7 +21,7 @@ Both screenshots show the same NBT emulator with no phone attached. Open **Multi
 
 **Multimedia opens directly by default.** To choose a source first, enable **Settings → Interaction → Multimedia opens the source list**. If the plugin cannot identify the source list, iDrive keeps its usual behaviour.
 
-When upgrading from 176.1, the checkbox starts unchecked. If you used the list before, enable it once after updating. iDrive and the web interface share the same saved preference. Resetting settings restores direct entry.
+iDrive and the web interface share the same saved preference. Resetting settings restores direct entry.
 
 <details>
 <summary>View connection options and button assignments</summary>
@@ -44,9 +41,9 @@ When upgrading from 176.1, the checkbox starts unchecked. If you used the list b
 
 ## Downloads and source
 
-Choose the Windows x64 executable, the macOS Universal app or the Python package from [release 176.2](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.2). All three contain the same NBT files. The release includes SHA-256 checksums.
+Choose the Windows x64 executable, the macOS Universal app or the Python package from the [Releases page](https://github.com/TimurMakeev/nbt-aacp/releases). All three contain the same NBT files. The release includes SHA-256 checksums.
 
-This build combines [upstream test build #176](https://github.com/valinet/nbt-aacp/commit/93818d72e5ff93dee253d2fdeaa7d990ee550025) with fixes from [#174](https://github.com/valinet/nbt-aacp/releases/tag/v2026.12.27.174-f564d09d). Thanks to valinet and everyone who contributed to the original project. See the [build notes in Russian](BUILD.ru.md) and [licence notices](NOTICE.md).
+Thanks to valinet and everyone who contributed to the original project. See the [build notes in Russian](BUILD.ru.md) and [licence notices](NOTICE.md).
 
 ## Installation and reference guide
 
@@ -56,7 +53,6 @@ The following guide is adapted from the upstream project. The download links poi
 
 <h1><img src="docs/images/hero.jpg" width="100%" alt="NBT CarPlay / Android Auto: CarPlay and Android Auto on the original BMW NBT head unit, wireless or on the cable, with the instrument cluster and the head-up display"></h1>
 
-[![176.2](https://img.shields.io/badge/NBT%20AACP-176.2-0a84ff)](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.2)
 [![Head unit](https://img.shields.io/badge/head%20unit-NBT%20(iDrive%204)-8e5cf7)](#compatibility)
 [![Licence](https://img.shields.io/badge/licence-PolyForm%20NC%20%7C%20GPL--3.0-5b7083)](#credits-and-license)
 
@@ -71,10 +67,6 @@ The following guide is adapted from the upstream project. The download links poi
 Plug the phone in, or leave it in your pocket. Nothing is added to the dashboard, and iDrive stays as it was.
 
 </div>
-
-> [!IMPORTANT]
-> An unofficial hobby project, free, with all of its code here. Installing it changes your head unit and can leave it
-> unusable. You do so **at your own risk**: read the [disclaimer](#disclaimer-and-limitation-of-liability) first.
 
 <a name="features"></a>
 ## <img src="docs/images/icons/phone.svg" width="28" align="top" alt=""> What you get
@@ -214,12 +206,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 <a name="install"></a>
 ## <img src="docs/images/icons/install.svg" width="28" align="top" alt=""> Install
 
-> [!WARNING]
-> Experimental software that modifies the vehicle's head unit. It may cause an inoperable head unit, unexpected
-> restarts, or loss of camera, parking assistance and other functions. Read the
-> [disclaimer](#disclaimer-and-limitation-of-liability) and the [known limitations](#known-limitations) first.
-
-**176.2 is a pre-release.** Both installation methods use the same [176.2 packages](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.2).
+Before installing, review the [known limitations](#known-limitations) and the [disclaimer](#disclaimer-and-limitation-of-liability). Both methods use the same installer.
 
 | | [USB stick](#with-a-usb-stick) | [Network cable (SSH)](#over-the-network-cable-ssh) |
 |---|:---:|:---:|
@@ -243,7 +230,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 
 ### With a USB stick
 
-1. **Download the installer** from [176.2](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.2) and start it.
+1. **Download the installer** from [Releases](https://github.com/TimurMakeev/nbt-aacp/releases) and start it.
 2. Set **Method** to **USB stick**, choose the stick, and leave **Slot** on *the one not running (default)*.
    **Format the drive as FAT32 first** erases everything on the stick.
 3. Click **Write USB update**. The stick now holds `UPD12345.BIN`.
@@ -256,7 +243,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 
 ### Over the network cable (SSH)
 
-1. **Download the installer** from [176.2](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.2).
+1. **Download the installer** from [Releases](https://github.com/TimurMakeev/nbt-aacp/releases).
 2. **Connect the laptop** with the ENET cable and turn the ignition on. The car's battery should be well charged: if it's
    low, don't start.
 3. **Start the installer** and fill in the window:
@@ -530,6 +517,24 @@ taken from the commit history and the discussions, and the achievements, which a
 🌈 <b>In full colour</b><br><i>orange was getting old</i><br><br>
 🚀 <b>Warp speed</b><br><i>twice the antennas, twice the fun</i></td>
 </tr>
+<tr><td colspan="2"><a href="https://github.com/logisk"><img align="left" hspace="12" src="https://avatars.githubusercontent.com/u/85842185?v=4&amp;s=144" width="72" alt="logisk"></a>
+<b><a href="https://github.com/logisk">logisk</a></b>&nbsp;&nbsp;<img src="https://img.shields.io/badge/The%20cluster%20whisperer-8e5cf7?style=for-the-badge" alt="The cluster whisperer"><br><br>Asks the cluster what it is. It answers.</td></tr>
+<tr>
+<td width="56%" valign="top"><b>🔧 The real work</b>
+<ul>
+<li><b>Clusters</b>: a 6WA says by itself which one it is, where it sits and whether the guidance is on the HUD. No option files (<a href="https://github.com/valinet/nbt-aacp/pull/304">#304</a>)</li>
+<li><b>Head-up display</b>: BMW's distance bar at the right size, and on the 6WA-full a speed sign that stays clear of the arrow</li>
+<li><b>Names</b>: basic, 6WA-extended, 6WA-full and 6WB, each with a photo (<a href="https://github.com/valinet/nbt-aacp/pull/337">#337</a>)</li>
+<li><b>Start-up</b>: iDrive's main menu after switching off in CarPlay, and CarPlay that waits for the key (<a href="https://github.com/valinet/nbt-aacp/pull/113">#113</a>)</li>
+<li><b>Installer</b>: head units with SSH on another port</li>
+<li><b>Guides</b>: wireless, and the two codings a retrofitted 6WB needs</li>
+</ul></td>
+<td valign="top"><b>🏅 Achievements unlocked</b><br><br>
+🪪 <b>Papers, please</b><br><i>no cluster gets in without saying what it is</i><br><br>
+🚪 <b>Port 31</b><br><i>knocked on 22, nobody home</i><br><br>
+🚧 <b>Keep left</b><br><i>the speed sign was parked in the arrow's lane</i><br><br>
+🎄 <b>Silent night</b><br><i>11 commits on Christmas Day</i></td>
+</tr>
 </table>
 
 ### 🛠️ The specialists
@@ -551,9 +556,6 @@ Their code is in the plug-in.
 <td width="33%" align="center" valign="top"><a href="https://github.com/Snaggly"><img src="https://avatars.githubusercontent.com/u/1353354?v=4&amp;s=128" width="64" alt="Snaggly"></a><br><b><a href="https://github.com/Snaggly">Snaggly</a></b><br><img src="https://img.shields.io/badge/The%20sound%20engineer-0a84ff?style=for-the-badge" alt="The sound engineer"><br><br>The second playback method, for cars where the first one stays silent.<br><sub><a href="https://github.com/valinet/nbt-aacp/discussions/14">discussion 14</a></sub><br><br>🔊 <b>Plan B</b><br><i>silence was never an option</i></td>
 <td width="33%" align="center" valign="top"><a href="https://github.com/zikson"><img src="https://avatars.githubusercontent.com/u/4619096?v=4&amp;s=128" width="64" alt="zikson"></a><br><b><a href="https://github.com/zikson">zikson</a></b><br><img src="https://img.shields.io/badge/The%20drummer-5b7083?style=for-the-badge" alt="The drummer"><br><br>Music that no longer cuts out on a burst of sound.<br><sub><a href="https://github.com/valinet/nbt-aacp/pull/152">#152</a></sub><br><br>🥁 <b>Never skips a beat</b><br><i>and now the car does not either</i></td>
 <td width="33%" align="center" valign="top"><a href="https://github.com/RobertStaceyCodes"><img src="https://avatars.githubusercontent.com/u/181408043?v=4&amp;s=128" width="64" alt="RobertStaceyCodes"></a><br><b><a href="https://github.com/RobertStaceyCodes">RobertStaceyCodes</a></b><br><img src="https://img.shields.io/badge/The%20minimalist-2ea44f?style=for-the-badge" alt="The minimalist"><br><br>The small volume bar at the top of the picture.<br><sub><a href="https://github.com/valinet/nbt-aacp/pull/148">#148</a></sub><br><br>🤏 <b>Less is more</b><br><i>blink and you miss it</i></td>
-</tr>
-<tr>
-<td colspan="3" align="center" valign="top"><a href="https://github.com/logisk"><img src="https://avatars.githubusercontent.com/u/85842185?v=4&amp;s=128" width="64" alt="logisk"></a><br><b><a href="https://github.com/logisk">logisk</a></b><br><img src="https://img.shields.io/badge/The%20neighbour-0b7f96?style=for-the-badge" alt="The neighbour"><br><br>Came to fix one start screen (B13185A), and ended up helping the whole street. Also the wireless guide.<br><sub><a href="https://github.com/valinet/nbt-aacp/commit/98a061e3">98a061e</a> · <a href="https://github.com/valinet/nbt-aacp/commit/c2579d94">c2579d9</a> · <a href="https://github.com/valinet/nbt-aacp/pull/113">#113</a> · <a href="https://github.com/valinet/nbt-aacp/discussions/164">discussion 164</a></sub><br><br>🔧 <b>Got a minute?</b><br><i>it's never a minute</i></td>
 </tr>
 </table>
 

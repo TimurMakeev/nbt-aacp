@@ -37,6 +37,5 @@ int main() {
     assert(!strcmp(label(kChoices[kOverlayChoice].shown[3]),"Нет"));
     assert(!strcmp(kChoices[kAudioSourceChoice].values[1],"f6"));
     assert(!strcmp(label(kChoices[kAudioSourceChoice].shown[1]),"Legacy"));
-    assert(!strcmp(label(kChoices[kVolumeChoice].shown[0]),"Стандартный"));
     puts("Native choices: captions, UTF-16 values, help, button actions and F6 OK");
 }

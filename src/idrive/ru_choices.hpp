@@ -30,7 +30,6 @@ inline const char* detail(const settings::Choice& choice,unsigned index,bool ru)
         {4020,"auto","Vehicle setting","По автомобилю"}, {4020,"left","Driver on left","Левый руль"}, {4020,"right","Driver on right","Правый руль"},
         {4040,"auto","Headlights","По свету фар"}, {4040,"day","Light mode","Всегда светлое"}, {4040,"night","Dark mode","Всегда тёмное"},
         {4060,"f3","F3","F3"}, {4060,"f6","F6","F6"},
-        {4080,"bmw","BMW style","Как в BMW"}, {4080,"compact","At the top","Сверху"}, {4080,"off","No indicator","Без индикатора"},
         {4100,"full","1280×480","1280×480"}, {4100,"split","800×480 + iDrive","800×480 + iDrive"}, {4100,"mini","Side margins","Поля по краям"},
         {4140,"trip","Trip and fuel","Путь и расход"}, {4140,"vehicle","Vehicle data","Данные авто"},
         {4140,"all","Large widget","Большой виджет"}, {4140,"none","No widget","Без виджета"},

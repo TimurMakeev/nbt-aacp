@@ -10,15 +10,11 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = '176.2'
-VERSION = f'2026.12.27.{BUILD}-93818d72'
-NAME = 'NBT-AndroidAuto-Installer-176-93818d72-python'
-DIGEST = 'c3821266b6c0ed56a2bab564c028a413f33e0a5d7a9d84b6a8bd93f0b61c1cbd'
-ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/17979984341/zip'
-# test/waze-miles branched before the native service, Wi-Fi and 6WB fixes.
-STABLE_NAME = 'NBT-AndroidAuto-Installer-2026.12.27.174-f564d09d-python'
-STABLE_DIGEST = '3705e41507d7f0ba7d6106dfa90c798afbf41fa2316fac969eb04b87eed92512'
-STABLE_URL = f'https://github.com/valinet/nbt-aacp/releases/download/v2026.12.27.174-f564d09d/{STABLE_NAME}.zip'
+BUILD = '184.1'
+VERSION = f'2026.12.28.{BUILD}-ab18376c'
+NAME = 'NBT-AndroidAuto-Installer-184-ab18376c-python'
+DIGEST = 'fbb9e190f44935b36b3aa2e423e5f1142b124d1d25dd16e33408a3f1ecab0b8c'
+ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/18039010470/zip'
 APP = f'NBT-AACP-{BUILD}'
 PY = sys.executable
 
@@ -56,29 +52,22 @@ def main():
         sys.exit('Missing files (see BUILD.ru.md): '+', '.join(missing))
     print('NBT AACP prerequisites OK. Link mode:', 'import indexes' if indexed else 'device libraries',flush=True)
     run(PY,'-B','scripts/check_ru.py')
-    for name, digest in ((NAME, DIGEST), (STABLE_NAME, STABLE_DIGEST)):
-        kit = ROOT / 'build' / (name + '.zip')
-        if not kit.exists():
-            if args.check:
-                print('Not cached:', kit)
-                continue
-            with tempfile.TemporaryDirectory(dir='build') as temp:
-                path = Path(temp) / kit.name
-                if name == NAME:
-                    # GitHub Actions wraps the installer ZIP in a second ZIP.
-                    if not shutil.which('gh'):
-                        sys.exit(f'Provide {kit} or install and authenticate GitHub CLI')
-                    with tempfile.TemporaryFile() as wrapper:
-                        run('gh', 'api', ARTIFACT, stdout=wrapper)
-                        with zipfile.ZipFile(wrapper) as z:
-                            path.write_bytes(z.read(kit.name))
-                else:
-                    run('curl','-fLsS','--retry','2','--proto','=https','--proto-redir','=https',STABLE_URL,'-o',path)
-                if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-                    sys.exit(f'Wrong SHA-256: {path.name}')
-                path.replace(kit)
-        if hashlib.sha256(kit.read_bytes()).hexdigest() != digest:
-            sys.exit(f'Wrong SHA-256: {kit}')
+    kit = ROOT / 'build' / (NAME + '.zip')
+    if not kit.exists():
+        if args.check:
+            print('Not cached:', kit)
+            return
+        if not shutil.which('gh'):
+            sys.exit(f'Provide {kit} or install and authenticate GitHub CLI')
+        with tempfile.TemporaryFile() as wrapper:
+            run('gh', 'api', ARTIFACT, stdout=wrapper)
+            with zipfile.ZipFile(wrapper) as z:
+                data = z.read(kit.name)
+        if hashlib.sha256(data).hexdigest() != DIGEST:
+            sys.exit(f'Wrong SHA-256: {kit.name}')
+        kit.write_bytes(data)
+    if hashlib.sha256(kit.read_bytes()).hexdigest() != DIGEST:
+        sys.exit(f'Wrong SHA-256: {kit}')
     if args.check:
         return
     work=Path(tempfile.mkdtemp(dir=ROOT/'build',prefix='nbt-'))
@@ -89,6 +78,8 @@ def main():
         run(PY,'-B','scripts/zig_nbt_build.py',stdout=log)
     obj=Path((work/'compile.log').read_text().splitlines()[0])
     run(PY,'-B','scripts/zig_nbt/link_tests.py',obj,*(['--imports'] if indexed else []))
+    if indexed:
+        run('bash','scripts/build_camera_cluster.sh',obj,work/NAME/'payload/slot/nbt_cluster')
     run(PY,'-B','src/idrive/make_aa_entry_resources.py',work/'res')
     run(PY,'-B','scripts/package_nbt.py',work/NAME,obj,work)
     package=work/'package'

@@ -1,15 +1,12 @@
 # BMW NBT · CarPlay и Android Auto
 
-**Русский** · [English](README.en.md) · **[Скачать 176.2](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.2)** · [Совместимость](README.en.md#compatibility) · [Установка](README.en.md#install)
+**Русский** · [English](README.en.md) · **[Релизы](https://github.com/TimurMakeev/nbt-aacp/releases)** · [Совместимость](README.en.md#compatibility) · [Установка](README.en.md#install)
 
 Это независимый форк [valinet/nbt-aacp](https://github.com/valinet/nbt-aacp) для штатной BMW NBT с iDrive 4. Прямо в меню iDrive можно проверить, на каком этапе подключение, открыть настройки без телефона и выбрать, что показывать при возврате в «Мультимедиа».
 
-> [!WARNING]
-> 176.2 — предварительный выпуск. Интерфейс проверили в эмуляторе. На автомобиле эту сборку пока не испытывали. Установка меняет ПО головного устройства и может вывести его из строя. Перед установкой прочитайте [об ограничениях](README.en.md#known-limitations) и [рисках](README.en.md#disclaimer-and-limitation-of-liability).
-
 ## Экран подключения
 
-| Оригинал · valinet №176 | Наш форк · 176.2 |
+| Оригинал · valinet №176 | Наш форк |
 | --- | --- |
 | [![Исходный экран с подсказкой про OPTION](docs/images/idrive/upstream-176.png)](docs/images/idrive/upstream-176.png) | [![Ожидание подключения и кнопка «Настройки»](docs/images/idrive/connection-ru.png)](docs/images/idrive/connection-ru.png) |
 | Чтобы попасть в настройки, нужно нажать OPTION. | Выберите «Настройки» нажатием на шайбу iDrive. Телефон можно подключить позже. |
@@ -26,7 +23,7 @@
 
 **По умолчанию «Мультимедиа» открывается напрямую**, без промежуточного списка источников. Если хотите сначала выбирать между CarPlay / Android Auto и другими источниками, установите флажок **Настройки → Управление → Мультимедиа открывает список источников**.
 
-При переходе с версии 176.1 флажок будет снят. Если вы пользовались списком, включите его один раз после обновления. Выбор сохраняется и действует как в iDrive, так и в веб-меню. После сброса настроек снова включится прямой вход.
+Выбор сохраняется и действует как в iDrive, так и в веб-меню. После сброса настроек снова включится прямой вход.
 
 ## Другие изменения
 
@@ -39,16 +36,16 @@
 
 ## Установка
 
-На [странице выпуска 176.2](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.2) выберите один пакет. Файлы для NBT во всех трёх одинаковые.
+На [странице релизов](https://github.com/TimurMakeev/nbt-aacp/releases) выберите один пакет. Файлы для NBT во всех трёх одинаковые.
 
 | Платформа | Что скачать |
 | --- | --- |
-| Windows x64 | `NBT-AACP-176.2-Windows-x64.exe` |
-| macOS на Intel или Apple Silicon | `NBT-AACP-176.2-macOS-Universal.zip` |
-| Windows с Python | `NBT-AACP-176.2-Windows-Python.zip` |
+| Windows x64 | `NBT-AACP-<версия>-Windows-x64.exe` |
+| macOS на Intel или Apple Silicon | `NBT-AACP-<версия>-macOS-Universal.zip` |
+| Windows с Python | `NBT-AACP-<версия>-Windows-Python.zip` |
 
-Контрольные суммы находятся в файле `SHA256SUMS.txt`. Проверьте [совместимость](README.en.md#compatibility) и откройте инструкцию для своего способа установки — [через USB](README.en.md#with-a-usb-stick) или [по кабелю ENET](README.en.md#over-the-network-cable-ssh). Подробное руководство доступно на английском.
+Контрольные суммы находятся в файле `SHA256SUMS.txt`. Проверьте [совместимость](README.en.md#compatibility), прочитайте [об ограничениях](README.en.md#known-limitations) и откройте инструкцию для своего способа установки — [через USB](README.en.md#with-a-usb-stick) или [по кабелю ENET](README.en.md#over-the-network-cable-ssh). Подробное руководство доступно на английском.
 
-За основу взяли [тестовую сборку №176](https://github.com/valinet/nbt-aacp/commit/93818d72e5ff93dee253d2fdeaa7d990ee550025) и сохранили исправления из [№174](https://github.com/valinet/nbt-aacp/releases/tag/v2026.12.27.174-f564d09d). Спасибо valinet и всем участникам исходного проекта.
+Спасибо valinet и всем участникам исходного проекта.
 
 [Сборка и проверки](BUILD.ru.md) · [Лицензии и авторы](NOTICE.md)

@@ -149,7 +149,7 @@ def jobs(out):
     yield 'cxx', PORT/'cxx_runtime.cpp', []
     yield 'plugin', PORT/'plugin_lifetime.c', []
     yield 'plugin', Path('src/idrive/aa_entry_plugin.cpp'), ['-fuse-cxa-atexit','-fno-omit-frame-pointer']
-    (headers/'version_info.h').write_text(time.strftime('#define NBT_COMMIT "93818d72"\n#define NBT_COMMIT_DATE "2026-12-27"\n#define NBT_COMPILED_ON "%Y-%m-%d %H:%M UTC"\n',time.gmtime()))
+    (headers/'version_info.h').write_text(time.strftime('#define NBT_COMMIT "ab18376c"\n#define NBT_COMMIT_DATE "2026-12-28"\n#define NBT_COMPILED_ON "%Y-%m-%d %H:%M UTC"\n',time.gmtime()))
     zlib_headers = Path(os.environ.get('NBT_ZLIB_HEADERS', 'local/zlib'))
     for header in ('zlib.h', 'zconf.h'):
         if (zlib_headers/header).is_file():
@@ -197,7 +197,7 @@ def main():
         lang = ['c++','-std=gnu++11','-nostdinc++','-fno-exceptions','-fno-rtti',*cxx_flags] if p.suffix=='.cpp' else ['cc','-std=gnu99']
         cmd=[args.zig,*lang,'-target','x86-freestanding-none','-march=i686','-mno-sse','-mno-sse2',
              '-O2','-fPIC','-mstack-alignment=16','-mstackrealign','-fno-strict-aliasing','-fno-stack-protector','-fno-builtin','-fno-sanitize=all','-ffunction-sections',
-             '-fdata-sections','-D__QNXNTO__','-D__unix__','-D__LITTLE_ENDIAN__=1','-D_QNX_SOURCE','-Werror=implicit-function-declaration',
+             '-fdata-sections','-DMBEDTLS_GCM_LARGE_TABLE','-D__QNXNTO__','-D__unix__','-D__LITTLE_ENDIAN__=1','-D_QNX_SOURCE','-Werror=implicit-function-declaration',
              '-ferror-limit=24',*inc(PORT,out/'include'),*flags,'-c',str(p),'-o',str(obj)]
         r=subprocess.run(cmd,capture_output=True)
         log=r.stderr.decode(errors='replace')

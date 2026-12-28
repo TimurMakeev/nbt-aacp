@@ -31,7 +31,7 @@ Unlocking SSH changes the head unit's configuration. Like everything here, you d
 
 1. SSH only: connect the laptop to the car with the ENET cable, ignition on. The NBT usually answers at `169.254.199.99`.
 2. Start the installer:
-   - Windows: the `.exe` from [Releases](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.2)
+   - Windows: the `.exe` from [Releases](https://github.com/TimurMakeev/nbt-aacp/releases)
    - macOS: the Universal app from the macOS ZIP
    - Python: download the `Windows-Python.zip` archive and [run with Python](#without-the-app-windows-macos-linux)
 3. Choose **Method** **SSH (head unit)** or **USB stick**.
