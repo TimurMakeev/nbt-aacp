@@ -57,7 +57,7 @@ You have another one with an RTL8812BU or RTL8821AU? Post its USB ID in
 
 ## Setting it up
 
-You need the plug-in installed ([README](../README.md#install)). The head unit needs no coding for this (`BTAS_IAP` is no
+You need the plug-in installed ([README](../README.en.md#install)). The head unit needs no coding for this (`BTAS_IAP` is no
 longer needed).
 
 1. **Plug the adapter into the car's USB port**, the one you'd use for the phone, and leave it there.

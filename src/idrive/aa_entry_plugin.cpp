@@ -3631,7 +3631,7 @@ static unsigned long oeEntryTarget(unsigned long holdId,unsigned long rowId=0){
     if(stat(kRedirect,&st)==0&&time(0)-st.st_mtime<=3)return holdId;
 
     const unsigned long phonePage=rowId && rowId!=holdId && !entry.decoded()?rowId:holdId;
-    if(flagSet(kFlagMediaListOff))return phonePage;
+    if(!flagSet(kFlagMediaList))return phonePage;
     if(g_oeSelStateId<=0){
         plog("oe list: no verified Multimedia state, keeping normal entry",0);
         return phonePage;

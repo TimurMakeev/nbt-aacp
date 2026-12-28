@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = '176.1'
+BUILD = '176.2'
 VERSION = f'2026.12.27.{BUILD}-93818d72'
 NAME = 'NBT-AndroidAuto-Installer-176-93818d72-python'
 DIGEST = 'c3821266b6c0ed56a2bab564c028a413f33e0a5d7a9d84b6a8bd93f0b61c1cbd'

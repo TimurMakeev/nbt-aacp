@@ -24,7 +24,7 @@ def remote(b):
  assert b[-8:]==b'NBTPACK1'
  n=int(b[-16:-8],16)
  prefix=(programs/'nbt_remote').read_bytes()
- assert prefix[:4]==b'\x7fELF' and b'multimedia-list.off' in prefix
+ assert prefix[:4]==b'\x7fELF' and b'multimedia-list.on' in prefix
  raw=b[-16-n:-16]
  files={}
  while raw:

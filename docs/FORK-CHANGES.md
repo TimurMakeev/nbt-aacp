@@ -269,7 +269,7 @@ A long BACK or "Open when connected" (ConnectedDrive -> **CarPlay / Android Auto
 (`/var/opt/hmi/data/rw/NbtAndroidAutoRT`); `*` = applies after a reboot, everything else at once.
 
 The names and places below are the menu's of before 2026-12-21. Since then it has one page per topic (Connections, Display,
-Sound, Interaction, Navigation, System: the [README](../README.md#settings) has every row), and these files are gone: `gate-on`,
+Sound, Interaction, Navigation, System: the [README](../README.en.md#settings) has every row), and these files are gone: `gate-on`,
 `wifi.off`, `wifi-onboard.on`, `wifi-aa`, `bmw-to-fav8` (now `bmw-app`), `hud-lanes`, `nav-street-name`, `decoder.screennav`.
 
 | Item | Flag | Default | Read by |

@@ -13,11 +13,17 @@ def method(code,name):
  return code[start:code.index('\n    }',start)+6]
 for name in ('rowTable','choiceTable'):
  sub(method(src,name),method(car,name))
-# Keep the VM's own flags and slots, importing only the Bluetooth choice definitions.
+# Keep the VM's legacy flags and slots while matching the car's Multimedia opt-in.
 root=Path('src/idrive')
 (root/'ru_menu.inc').write_bytes(plugin.with_name('ru_menu.inc').read_bytes())
 settings=(root/'settings.hpp').read_text()
 current=plugin.with_name('settings.hpp').read_text()
+sub('if(flagSet(kFlagMediaListOff))return phonePage;', 'if(!flagSet(kFlagMediaList))return phonePage;')
+for before, after in [('kFlagMediaListOff,false', 'kFlagMediaList,true'),
+                      ('kFlagMediaListOff', 'kFlagMediaList'),
+                      ('multimedia-list.off', 'multimedia-list.on')]:
+ assert settings.count(before)==1 and after in current
+ settings=settings.replace(before,after)
 def bt_labels(code):
  return code[code.index('const char* const kBt',code.index('kBtValues[]')):code.index('const char* const kOverlayValues[]')]
 settings=settings.replace(bt_labels(settings),bt_labels(current))

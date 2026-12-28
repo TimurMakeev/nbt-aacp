@@ -703,6 +703,11 @@ static void testMenu() {
     check("a row with its value: what it shows and the page it opens", j.find("\"4000\":{\"opens\":46,\"rows\":[[\"Bring session to front\",\"Only at startup\"]]}") != string::npos &&
                                                                     j.find("\"4140\":{\"opens\":74,\"rows\":[[\"Overlay\",\"None\"]]}") != string::npos &&
                                                                     j.find("\"4150\":{\"opens\":78,\"rows\":[[\"Overlay the following info:\",\"None\"]]}") != string::npos);
+    check("Multimedia opens directly by default", j.find("\"3921\":0") != string::npos);
+    check("Multimedia source list opt-in", menu::act(3921, 1, false, 'a') == menu::kDone &&
+          Has::f(pkg + "/multimedia-list.on") && menu::json('a').find("\"3921\":1") != string::npos);
+    check("Multimedia direct entry restored", menu::act(3921, 0, false, 'a') == menu::kDone &&
+          !Has::f(pkg + "/multimedia-list.on") && menu::json('a').find("\"3921\":0") != string::npos);
     check("a box whose file means off", menu::act(712, 0, false, 'a') == menu::kDone && Has::f(pkg + "/hold-back-off") && menu::act(712, 1, false, 'a') == menu::kDone && !Has::f(pkg + "/hold-back-off"));
     // "Show speed limit" (owner 2026-12-21: one tick): decoder.speedlimit "both"; an older choice's word counts as on
     check("the speed limit", menu::act(4404, 1, false, 'a') == menu::kDone && theFile(pkg + "/decoder.speedlimit") == "both\n" && menu::json('a').find("\"4404\":1") != string::npos &&

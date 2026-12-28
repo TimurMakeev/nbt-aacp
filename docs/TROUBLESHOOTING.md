@@ -12,7 +12,7 @@
 - [ConnectedDrive stopped working](#connecteddrive-stopped-working)
 - [Installer messages](#installer-messages)
 
-Not in here, or it didn't help? [Report it with the logs](../README.md#reporting-problems).
+Not in here, or it didn't help? [Report it with the logs](../README.en.md#reporting-problems).
 
 ## The phone is there, but nothing starts
 
@@ -84,7 +84,7 @@ Tick **Hold BACK button to open CarPlay / Android Auto** in
 
 Navigation > **Show directions in cluster / HUD** has to be ticked, and
 a route running. The plug-in finds out by itself which cluster it is: 6WA-extended, 6WA-full or 6WB. A
-basic one doesn't show the phone's arrows yet ([which one do I have?](../README.md#clusters)). Some 6WA cars with a HUD need
+basic one doesn't show the phone's arrows yet ([which one do I have?](../README.en.md#clusters)). Some 6WA cars with a HUD need
 one more file: [docs/CLUSTER-GUIDANCE.md](CLUSTER-GUIDANCE.md#options) lists them.
 
 ## Retrofitted 6WB: no arrows
@@ -109,7 +109,7 @@ switched off. Do this before you report it:
   arrow, the distance and the street, but no lanes.
 
 This fixed it in an F11 ([discussion 301](https://github.com/valinet/nbt-aacp/discussions/301)). Both values set, no files, and
-still no arrows? Then [report it](../README.md#reporting-problems), with the logs and both values.
+still no arrows? Then [report it](../README.en.md#reporting-problems), with the logs and both values.
 
 ## ConnectedDrive stopped working
 
@@ -128,7 +128,7 @@ running and the half-copied one is never started. Fix what the table says and cl
 | Message | What it means | What to do |
 |---|---|---|
 | `No connection to …` | The laptop can't reach the NBT at that address. | Check the ENET cable and that the ignition is on. If the address is right, try again: after a restart the NBT sometimes uses another `169.254.x.x` address for a while. |
-| `Login failed` | The NBT answered but didn't accept the user or password. | Check the root password. If you never unlocked SSH on this unit, do that first (see [Requirements](../README.md#requirements-before-you-start)). |
+| `Login failed` | The NBT answered but didn't accept the user or password. | Check the root password. If you never unlocked SSH on this unit, do that first (see [Requirements](../README.en.md#requirements-before-you-start)). |
 | `This is not a QNX head unit` | Something answered at that address, but it isn't a head unit. | Check the IP address. |
 | `Unsupported head unit: … not found` | It's a head unit, but parts of the original NBT software are missing. | This isn't an original NBT (for example an NBT Evo), so it can't be installed. |
 | `The HMI data directory is read-only` | The folder the installer writes to can't be written right now. | Restart the head unit and try again. If it stays, send a bug report. |

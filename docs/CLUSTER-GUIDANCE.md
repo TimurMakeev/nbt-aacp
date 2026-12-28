@@ -14,7 +14,7 @@ Extra sign destinations visible on the phone were missing from the guidance data
 
 ## What each display shows
 
-The clusters' names, with a picture of each: [Which cluster do I have?](../README.md#clusters)
+The clusters' names, with a picture of each: [Which cluster do I have?](../README.en.md#clusters)
 
 | Display | Shows | How to get it | Driven in |
 |---|---|---|---|

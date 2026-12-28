@@ -75,13 +75,18 @@ int main(){
     assert(!boxTicked(row) && !flagSet(kFlagTouchpad));
     row=0;
     while(row<kBoxCount && kBoxes[row].action!=3921)++row;
-    assert(row<kBoxCount && kBoxes[row].model==3922 && boxTicked(row));
+    assert(row<kBoxCount && kBoxes[row].model==3922 && !boxTicked(row));
+    screen(858); expect(3333);
+    ramFile("multimedia-list.off",true); // disabled on older versions
+    assert(!boxTicked(row)); expect(3333);
+    boxSet(row,true); assert(boxTicked(row)); expect(0x269);
+    resetAll();
+    assert(!boxTicked(row) && access("multimedia-list.off",F_OK)!=0);
+    expect(3333);
     for(g_oeAudioF6=0;g_oeAudioF6<2;++g_oeAudioF6){
         choiceSet(kChoices[kAudioSourceChoice],g_oeAudioF6);
         screen(858);
-        expect(0x269);
-        boxSet(row,false); assert(!boxTicked(row));
-        expect(3333);
+        assert(!boxTicked(row)); expect(3333);
         frameReady=false;expect(7171);
         boxSet(row,true); assert(boxTicked(row));
         expect(0x269);
@@ -115,7 +120,8 @@ int main(){
         g_oeAppMgrHooked=true;
         appId=0; expect(0x269); appId=14; expect(0x269); appId=1; expect(3333);
         g_oeAppMgrHooked=false;
-        boxSet(row,true); assert(boxTicked(row));
+        boxSet(row,false); assert(!boxTicked(row));
+        expect(3333);
         assert(choiceGet(kChoices[kAudioSourceChoice])==g_oeAudioF6);
         screen(0x269);
     }
