@@ -181,11 +181,11 @@ int decoder_run(struct decoder* d, const unsigned char* in, unsigned n, short* o
         return opus_decode(d->opus, in, (opus_int32)n, out, (int)max_frames, 0);
 #ifdef CP_ALT
     if (d->codec == CODEC_ALAC) {
-        unsigned char padded[4096 + AV_INPUT_BUFFER_PADDING_SIZE];   /* FFmpeg reads past the packet's end */
+        unsigned char padded[4608 + AV_INPUT_BUFFER_PADDING_SIZE];   /* FFmpeg reads past the packet's end */
         AVPacket pkt;
         int got = 0;
         unsigned frames, i, c;
-        if (n > 4096)
+        if (n > 4608)
             return -1;
         memcpy(padded, in, n);
         memset(padded + n, 0, AV_INPUT_BUFFER_PADDING_SIZE);

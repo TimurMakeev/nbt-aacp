@@ -504,7 +504,7 @@ static void raise_priority_to(int prio)
  * late packets were fed backwards into FAAD2 and played scrambled. Hold missing gaps up to 200 ms before advancing
  * (or flush early if the decoded queue runs low) so packets are decoded in exact sequence order. */
 #define REORDER_N 64
-#define REORDER_MAX_PKT 2048
+#define REORDER_MAX_PKT 4608   /* 1024 frames of ALAC that did not compress: 4100 bytes */
 #define REORDER_WAIT_MS 200
 
 struct reorder_slot {
@@ -656,7 +656,7 @@ static long long ro_earliest(const struct reorder_slot* ro)
 static void* stream_thread(void* arg)
 {
     struct stream* s = (struct stream*)arg;
-    unsigned char p[4096], pcm[4096], nonce[12];
+    unsigned char p[REORDER_MAX_PKT + 64], pcm[REORDER_MAX_PKT + 64], nonce[12];
     static short decoded[3][5760 * 2];   /* per stream type: up to 120 ms at 48 kHz, stereo */
     short* dec = decoded[s->type - 100];
     struct net_addr from, iphone;
