@@ -401,7 +401,9 @@ static void* alt_thread(void* arg)
     {
         static int registered;
         if (!registered) {
+            pthread_mutex_lock(&avcodec_m);
             avcodec_register_all();
+            pthread_mutex_unlock(&avcodec_m);
             registered = 1;
         }
         AVCodec* codec = avcodec_find_decoder(AV_CODEC_ID_H264);
@@ -413,7 +415,10 @@ static void* alt_thread(void* arg)
         }
         rd.dec->thread_count = 1;
         rd.dec->flags |= AV_CODEC_FLAG_LOW_DELAY;
-        if (avcodec_open2(rd.dec, codec, 0) < 0) {
+        pthread_mutex_lock(&avcodec_m);
+        const int opened = avcodec_open2(rd.dec, codec, 0);
+        pthread_mutex_unlock(&avcodec_m);
+        if (opened < 0) {
             say("altscreen: the H.264 decoder did not open");
             goto out;
         }

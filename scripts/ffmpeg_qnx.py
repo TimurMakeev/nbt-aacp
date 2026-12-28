@@ -1,4 +1,5 @@
-"""FFmpeg 2.8.22 (H.264 decoder only) for our decoder program nbt_decoder, built with the QNX 6.5.0 toolchain.
+"""FFmpeg 2.8.22 (H.264 decoder; ALAC for nbt_carplay) for our decoder program nbt_decoder, built with the QNX 6.5.0
+toolchain.
 
 With FFmpeg's VDPAU interface (hwaccel h264_vdpau): FFmpeg parses the stream and keeps the reference pictures,
 nbt_decoder hands each picture to the car's own hardware decoder (libnmsdk's VideoDecode, see nbt_decoder.c).
@@ -44,7 +45,7 @@ YASM_SHA256 = "d160b1d97266f3f28a71b4420a0ad2cd088a7977c2dd3b25af155652d8d8d91f"
 OUT = ROOT / "src/android_auto/decoder/ffmpeg"
 CONFIGURE_ARGS = ("--enable-cross-compile --arch=x86 --cpu=i686 --target-os=qnx "
                   "--extra-cflags='-D__unix__ -I<repo>/src/android_auto/decoder/ffmpeg' "
-                  "--disable-everything --enable-decoder=h264 --enable-vdpau --enable-hwaccel=h264_vdpau --disable-programs --disable-doc --disable-avformat "
+                  "--disable-everything --enable-decoder=h264,alac --enable-vdpau --enable-hwaccel=h264_vdpau --disable-programs --disable-doc --disable-avformat "
                   "--disable-avfilter --disable-swresample --disable-swscale --disable-avdevice --disable-postproc "
                   "--disable-network --disable-iconv --disable-zlib --disable-bzlib --disable-lzma --disable-sdl "
                   "--disable-xlib --disable-debug --enable-static --disable-shared")

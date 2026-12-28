@@ -1,3 +1,5 @@
+libavcodec/alac.c
+libavcodec/alac_data.c
 libavcodec/allcodecs.c
 libavcodec/audioconvert.c
 libavcodec/avdct.c

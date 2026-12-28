@@ -9,13 +9,20 @@
  * AudioSpecificConfig of the format (object type 2, the rate's index, the channels); libopus 1.5.2 (BSD-3-Clause),
  * decoding at 48 kHz (as xcertplay) and encoding the microphone (VoIP, 20 ms, 48 kbit/s up to 24 kHz).
  * Format bits (APAudioFormatIndex): LPCM 2-11 (8-44.1 kHz mono / stereo), 14 / 15 (48 kHz), AAC-LC 22 (44.1 kHz
- * stereo) / 23 (48 kHz stereo), Opus 28 / 29 / 30 (16 / 24 / 48 kHz mono); AAC-ELD (24-27, 31, 32, 43) not taken.
+ * stereo) / 23 (48 kHz stereo), ALAC 18 / 20 (44.1 / 48 kHz, 16 bit stereo; FFmpeg's decoder), Opus 28 / 29 / 30
+ * (16 / 24 / 48 kHz mono); AAC-ELD (24-27, 31, 32, 43) not taken.
  */
 #include <stdlib.h>
 #include <string.h>
 #include "cp.h"
 #include "neaacdec.h"
 #include "opus.h"
+#ifdef CP_ALT
+#include "libavcodec/avcodec.h"
+#endif
+
+int alac_frames;
+pthread_mutex_t avcodec_m = PTHREAD_MUTEX_INITIALIZER;
 
 int audio_format(unsigned long long format, int* codec, int* rate, int* channels)
 {
@@ -34,6 +41,10 @@ int audio_format(unsigned long long format, int* codec, int* rate, int* channels
         *codec = CODEC_LPCM;
         *channels = bit == 15 ? 2 : 1;
         *rate = 48000;
+    } else if (bit == 18 || bit == 20) {
+        *codec = CODEC_ALAC;
+        *channels = 2;
+        *rate = bit == 18 ? 44100 : 48000;
     } else if (bit == 22 || bit == 23) {
         *codec = CODEC_AAC_LC;
         *channels = 2;
@@ -48,13 +59,18 @@ int audio_format(unsigned long long format, int* codec, int* rate, int* channels
 
 const char* codec_name(int codec)
 {
-    return codec == CODEC_LPCM ? "LPCM" : codec == CODEC_AAC_LC ? "AAC-LC" : codec == CODEC_OPUS ? "Opus" : "?";
+    return codec == CODEC_LPCM ? "LPCM" : codec == CODEC_AAC_LC ? "AAC-LC" : codec == CODEC_OPUS ? "Opus" :
+           codec == CODEC_ALAC ? "ALAC" : "?";
 }
 
 struct decoder {
     int codec, channels, rate;
     NeAACDecHandle aac;
     OpusDecoder* opus;
+#ifdef CP_ALT
+    AVCodecContext* alac;
+    AVFrame* frame;
+#endif
 };
 
 struct decoder* decoder_open(int codec, int rate, int channels)
@@ -94,6 +110,35 @@ struct decoder* decoder_open(int codec, int rate, int channels)
             goto fail;
         d->rate = 48000;
         d->channels = channels;
+#ifdef CP_ALT
+    } else if (codec == CODEC_ALAC) {
+        /* ALAC's "magic cookie", which AirPlay does not send: 16 bit, and pb 40, mb 10, kb 14, maxRun 255 as in
+         * Apple's own encoder */
+        const unsigned f = (unsigned)alac_frames, r = (unsigned)rate;
+        const unsigned char cookie[36] = {0, 0, 0, 36, 'a', 'l', 'a', 'c', 0, 0, 0, 0,
+                                          (unsigned char)(f >> 24), (unsigned char)(f >> 16), (unsigned char)(f >> 8),
+                                          (unsigned char)f, 0, 16, 40, 10, 14, (unsigned char)channels, 0, 255,
+                                          0, 0, 0, 0, 0, 0, 0, 0, (unsigned char)(r >> 24), (unsigned char)(r >> 16),
+                                          (unsigned char)(r >> 8), (unsigned char)r};
+        AVCodec* c;
+        int ok = 0;
+        pthread_mutex_lock(&avcodec_m);
+        avcodec_register_all();
+        c = avcodec_find_decoder(AV_CODEC_ID_ALAC);
+        d->alac = c ? avcodec_alloc_context3(c) : 0;
+        d->frame = av_frame_alloc();
+        if (d->alac && d->frame && (d->alac->extradata = av_mallocz(36 + AV_INPUT_BUFFER_PADDING_SIZE))) {
+            memcpy(d->alac->extradata, cookie, 36);
+            d->alac->extradata_size = 36;
+            d->alac->thread_count = 1;
+            ok = avcodec_open2(d->alac, c, 0) >= 0;
+        }
+        pthread_mutex_unlock(&avcodec_m);
+        if (!ok)
+            goto fail;
+        d->rate = rate;
+        d->channels = channels;
+#endif
     } else
         goto fail;
     return d;
@@ -134,6 +179,32 @@ int decoder_run(struct decoder* d, const unsigned char* in, unsigned n, short* o
     }
     if (d->codec == CODEC_OPUS)
         return opus_decode(d->opus, in, (opus_int32)n, out, (int)max_frames, 0);
+#ifdef CP_ALT
+    if (d->codec == CODEC_ALAC) {
+        unsigned char padded[4096 + AV_INPUT_BUFFER_PADDING_SIZE];   /* FFmpeg reads past the packet's end */
+        AVPacket pkt;
+        int got = 0;
+        unsigned frames, i, c;
+        if (n > 4096)
+            return -1;
+        memcpy(padded, in, n);
+        memset(padded + n, 0, AV_INPUT_BUFFER_PADDING_SIZE);
+        av_init_packet(&pkt);
+        pkt.data = padded;
+        pkt.size = (int)n;
+        if (avcodec_decode_audio4(d->alac, d->frame, &got, &pkt) < 0)
+            return -1;
+        if (!got)
+            return 0;
+        frames = (unsigned)d->frame->nb_samples;
+        if (frames > max_frames)
+            frames = max_frames;
+        for (c = 0; c < (unsigned)d->channels; ++c)
+            for (i = 0; i < frames; ++i)
+                out[i * d->channels + c] = ((const short*)d->frame->extended_data[c])[i];
+        return (int)frames;
+    }
+#endif
     return -1;
 }
 
@@ -145,6 +216,11 @@ void decoder_close(struct decoder* d)
         NeAACDecClose(d->aac);
     if (d->opus)
         opus_decoder_destroy(d->opus);
+#ifdef CP_ALT
+    if (d->alac)
+        avcodec_free_context(&d->alac);
+    av_frame_free(&d->frame);
+#endif
     free(d);
 }
 
