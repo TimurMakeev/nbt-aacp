@@ -739,6 +739,7 @@ static int prep_step(const char* buf, int reg)
             g_prep.call = call;
         pthread_mutex_unlock(&g_m);
     } else if (fine) {
+        puts(kind == 1 ? "IAP_BT_ASKED" : "AA_BT_ASKED");   /* before it: the last line when scp crashes on it */
         call = kind == 1
             ? gcf_call("BSS_USPP_Connect instance='" IAP_INSTANCE "' address='%s' uuid='" IAP_UUID "'", address)
             : gcf_call("BSS_USPP_Connect instance='" AA_BT_INSTANCE "' address='%s' uuid='" AA_BT_UUID "'", address);
@@ -995,7 +996,7 @@ void aa_bt_tick(void)
     const long long now = now_ms();
     const int waits = carplay_waits(), coming = aa_on_its_way();
     char request[64] = "";
-    int ours, up, idle, iap_h = -1, drop = -1, do_list = 0, do_ticked = 0, do_reg = 0, renew = 0;
+    int ours, up, idle, iap_h = -1, unticked, drop = -1, do_list = 0, do_ticked = 0, do_reg = 0, renew = 0;
     const int node = access(IAP_DEV_PATH, F_OK) == 0;
 
     if (!g_ready)
@@ -1022,6 +1023,7 @@ void aa_bt_tick(void)
         puts("IAP_BT_GONE");
     }
     iap_h = g_iap_handle;
+    unticked = iap_h >= 0 && !aa_bt_allowed(g_iap_address, 0, 0);
     if (ours && up && waits && !coming && !request[0] && !node && g_iap_call < 0 && g_iap_handle < 0 &&
         now >= g_list_next) {
         if (g_list_sent) {   /* the last one was not answered */
@@ -1058,7 +1060,11 @@ void aa_bt_tick(void)
         aa_accept(request);
     if (drop >= 0)
         gcf_call("BSS_USPP_Disconnect handle=%d", drop);
-    if (iap_h >= 0 && waits && now >= g_reclaim_next) {   /* BMW's iPod driver has our channel open: made anew */
+    if (unticked && now >= g_reclaim_next) {   /* its CarPlay starts went on over it (car 2026-12-25) */
+        puts("IAP_BT_UNTICKED the iPhone is not ticked for wireless any more: disconnected");
+        gcf_call("BSS_USPP_Disconnect handle=%d", iap_h);
+        g_reclaim_next = now + 20000;
+    } else if (iap_h >= 0 && waits && now >= g_reclaim_next) {   /* BMW's iPod driver has our channel open: made anew */
         char b[8] = "";
         FILE* f = fopen(NBT_BT_WAIT, "r");
         if (f) {

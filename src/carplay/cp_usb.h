@@ -61,11 +61,12 @@ static inline unsigned usb_fs_read(unsigned packet, unsigned n)
 
 int usb_open(struct usb* u, unsigned wait_s);   /* the iPhone in its CarPlay configuration, pipes open */
 /* one transfer (the pipe's status: usb_status()): out = data sent; in = up to n bytes into data; *actual: bytes moved
- * (never more than n). 0 = done, ETIMEDOUT, other. An out transfer whose abort failed keeps the pipe: EIO until it ended */
+ * (never more than n). 0 = done, ETIMEDOUT, other. An out transfer whose abort failed keeps the pipe: EIO until it
+ * ended */
 int usb_xfer(struct usb_pipe* p, void* data, unsigned n, unsigned ms, unsigned* actual);
 int usb_gone(void);                             /* the iPhone was unplugged */
-unsigned usb_status(struct usb_pipe* p);        /* the status of the pipe's last transfer (the stack may be writing it) */
-void usb_close(struct usb* u);                  /* ends the transfers, then disconnects; safe on a struct that usb_open left
-                                                   half open */
+unsigned usb_status(struct usb_pipe* p);   /* the status of the pipe's last transfer (the stack may be writing it) */
+/* ends the transfers, then disconnects; safe on a struct that usb_open left half open */
+void usb_close(struct usb* u);
 
 #endif

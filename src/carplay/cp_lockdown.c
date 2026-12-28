@@ -49,10 +49,12 @@ static struct tcpc g_tc[3];
 
 static int mux_send_raw(const unsigned char* data, unsigned n)
 {
+    static unsigned failed;   /* the failures are logged up to 5 times: a write left with the stack fails at once (EIO) */
     unsigned actual = 0;
     const int rc = usb_xfer(&g_mux.u->mux_out, (void*)data, n, 2000, &actual);
     if (rc || actual != n) {
-        say("mux: send of %u bytes failed (%d, %u sent)", n, rc, actual);
+        if (failed++ < 5)
+            say("mux: send of %u bytes failed (%d, %u sent)", n, rc, actual);
         return -1;
     }
     return 0;
@@ -122,6 +124,9 @@ static int tcp_send(struct tcpc* c, unsigned flags, const unsigned char* payload
     static unsigned char t[20 + 16000];
     if (n > 16000)
         return -1;
+    /* the iPhone's read ends with a packet that is not full: a frame of whole packets goes as two */
+    if (n && (16 + 20 + n) % g_mux.u->mux_out.packet == 0)
+        return tcp_send(c, flags, payload, n - 1) || tcp_send(c, flags, payload + n - 1, 1) ? -1 : 0;
     memset(t, 0, 20);
     put16(t, c->sport);
     put16(t + 2, c->dport);
@@ -591,7 +596,9 @@ static int gen_key(mbedtls_pk_context* k, char* pem, unsigned size)
         r = mbedtls_rsa_gen_key(mbedtls_pk_rsa(*k), rng_unless_stopped, 0, 2048, 65537);
     if (!r && pem)
         r = mbedtls_pk_write_key_pem(k, (unsigned char*)pem, size);
-    if (r)
+    if (r && g_stop)
+        say("pair: RSA key generation stopped: the program is ending");
+    else if (r)
         tls_error("RSA key", r);
     else
         say("pair: RSA-2048 key made in %lld ms", ms_now() - t0);
@@ -826,7 +833,7 @@ int carkit_connect(struct usb* u, struct stream** out)
         for (;;) {
             r = mux_frame(f, &n, 5000);
             if (r <= 0) {
-                say("mux: no version answer");
+                say(g_stop ? "mux: stopped while waiting for the version answer" : "mux: no version answer");
                 return -1;
             }
             if (get32(f) == 0 && n == 20)

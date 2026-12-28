@@ -591,13 +591,14 @@ static int usb_open_bridge(struct usb* u, unsigned wait_s)
     int rc;
     say("usb: waiting up to %u s for the bridge board", wait_s);
     if (wait_for(0, wait_s)) {
-        say("usb: no bridge board");
+        say(g_stop ? "usb: stopped while waiting for the bridge board" : "usb: no bridge board");
         return -1;
     }
     for (tries = 0; tries < 30 && !g_stop && !(dev = attach(u, 0, ~0u, ~0u, &used)); ++tries)
         usleep(200000);
     if (!dev) {
-        say("usb: every interface of the bridge board is held");
+        say(g_stop ? "usb: stopped while attaching to the bridge board"
+                   : "usb: every interface of the bridge board is held");
         return -1;
     }
     if (find_ncm(u, dev)) {
@@ -652,7 +653,7 @@ int usb_open(struct usb* u, unsigned wait_s)
         return usb_open_bridge(u, wait_s);
     say("usb: waiting up to %u s for an iPhone", wait_s);
     if (wait_for(0, wait_s)) {
-        say("usb: no iPhone");
+        say(g_stop ? "usb: stopped while waiting for the iPhone" : "usb: no iPhone");
         return -1;
     }
     cp_step(STEP_USB_MODE, "CarPlay: switching the iPhone to CarPlay mode");
@@ -663,7 +664,9 @@ int usb_open(struct usb* u, unsigned wait_s)
         say("usb: the iPhone went away while attaching: waiting for it again");
         settle(2000, 10);
     }
-    if (!dev && g_busy) {   /* held by the car's iPod handlers (plugged in at boot): those of the device that said so */
+    /* held by the car's iPod handlers (plugged in at boot): those of the device that said so; not once the program is
+     * asked to end (the handlers are not ended for nothing) */
+    if (!dev && g_busy && !g_stop) {
         const usbd_device_instance_t held = g_busy_inst;
         g_quiet = 1;
         if (end_ipod_handlers(held.path, held.devno))
@@ -674,7 +677,8 @@ int usb_open(struct usb* u, unsigned wait_s)
             say("usb: interface %u free now", (unsigned)used.iface);
     }
     if (!dev) {
-        say(g_busy ? "usb: every interface of the iPhone is held" : "usb: the iPhone did not stay connected");
+        say(g_stop ? "usb: stopped while attaching to the iPhone"
+                   : g_busy ? "usb: every interface of the iPhone is held" : "usb: the iPhone did not stay connected");
         return -1;
     }
     if (find_carplay(u, dev)) {   /* not yet: the CarPlay configurations */
@@ -689,7 +693,8 @@ int usb_open(struct usb* u, unsigned wait_s)
         if (!rc && count() > before + 1)
             settle(2000, 10);
         if (rc || !(dev = attach(u, before, ~0u, ~0u, &used)) || find_carplay(u, dev)) {
-            say("usb: no CarPlay configuration (multiplexor + NCM) after the request");
+            say(g_stop ? "usb: stopped while waiting for the CarPlay configuration"
+                       : "usb: no CarPlay configuration (multiplexor + NCM) after the request");
             return -1;
         }
     }
@@ -895,6 +900,8 @@ int usb_xfer(struct usb_pipe* p, void* data, unsigned n, unsigned ms, unsigned* 
     if (k > p->size)
         k = p->size;
     *actual = k;
+    if (p->in && got > k && p->odd++ < 5)   /* more came than the caller or the pipe can take: the rest is dropped */
+        say("usb: pipe %02x: %u bytes came, %u kept", p->ep, got, k);
     if (p->in && k)
         memcpy(data, p->buf, k);
     if (rc == EOK && status && !got && p->in) {

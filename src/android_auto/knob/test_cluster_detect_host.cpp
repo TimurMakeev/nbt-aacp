@@ -88,6 +88,18 @@ int main() {
         std::vector<unsigned> c00 = w; c00[25] = 0xC00; c00[26] = 0xC07;
         const std::vector<uint8_t> q = pack(c00);
         check("C00..C07 lists C01", cdetect::listsC01(&q[0], q.size()));
+    check("C00..C07: the wide list", cdetect::listStart(&q[0], q.size()) == cdetect::kWideList);
+    check("C01..C0A and C03..C0A: not the wide list", cdetect::listStart(&f[0], f.size()) == 0xC01 && cdetect::listStart(&p[0], p.size()) == 0xC03);
+    // as in the logs: tofandao-stack's F10 (102), Tobias-vdp-mlm's F31 with a HUD (38), logisk's F31 without (104)
+    static const uint8_t kLog[] = { 0x00, 0x32, 0x00, 0x20, 0x22, 0x03, 0x20, 0x62, 0x0E, 0x20, 0xF2, 0x10, 0x21, 0x22, 0x15, 0x21, 0x62, 0x18, 0x21, 0xA2, 0x1B,
+        0x22, 0x12, 0x26, 0x22, 0x82, 0x29, 0x22, 0xA2, 0x2B, 0x22, 0xC2, 0x47, 0x24, 0x83, 0x00, 0x30, 0x1C, 0x00, 0xC0, 0x70 };
+    std::vector<uint8_t> log(kLog, kLog + sizeof(kLog));
+    check("the wide list of a log", cdetect::listStart(&log[0], log.size()) == cdetect::kWideList);
+    log[38] = 0x01; log[40] = 0xA0;
+    check("a HUD car's list of a log", cdetect::listStart(&log[0], log.size()) == 0xC01);
+    log[38] = 0x03;
+    check("a list without C01 of a log", cdetect::listStart(&log[0], log.size()) == 0xC03 && !cdetect::listsC01(&log[0], log.size()));
+    check("no list", cdetect::listStart(&log[0], 0) == 0 && cdetect::listStart(&log[0], 1) == 0 && cdetect::listStart(&log[0], 2) == 0);
         std::vector<unsigned> c02 = w; c02[25] = 0xC02; c02[26] = 0xC0A;
         const std::vector<uint8_t> s = pack(c02);
         check("C02..C0A does not list C01", !cdetect::listsC01(&s[0], s.size()));
@@ -142,10 +154,37 @@ int main() {
         check("0x15 answers 0 x 0: plain", cdetect::colourLayout(0xD, &zero[0], zero.size()) == 0);
         check("refused (Error 05, a plain 6WA): plain", cdetect::colourLayout(0xF, &err[0], err.size()) == 0);
         check("refused with an ErrorAck: plain", cdetect::colourLayout(0x9, &err[0], err.size()) == 0);
+    check("an ErrorAck: asked again later", cdetect::askAgain(0x9));
+    check("an Error or an answer: not asked again", !cdetect::askAgain(0xF) && !cdetect::askAgain(0xD));
         check("another area's answer: not this question's", cdetect::colourLayout(0xD, &other[0], other.size()) == -1);
         check("a ProcessingAck: no answer yet", cdetect::colourLayout(0xA, &f11[0], f11.size()) == -1);
         check("too short: no answer", cdetect::colourLayout(0xD, &f11[0], 4) == -1);
     }
+    {   // "no such block" (error 01): another device than the cluster (T3GGS' F26, 287), and no refusal of a layout's field
+        const std::vector<uint8_t> gone = bytes("00 05 01"), field = bytes("00 05 06"), one = bytes("01"), five = bytes("05");
+        check("ErrorAck with 01: not the cluster", cdetect::notHere(0x9, &gone[0], gone.size()) && !cdetect::notHere(0x9, &field[0], field.size()));
+        check("Error 01: not the cluster, 05 is a plain 6WA's", cdetect::notHere(0xF, &one[0], one.size()) && !cdetect::notHere(0xF, &five[0], five.size()));
+        check("a list or a result is an answer", !cdetect::notHere(0xC, &gone[0], gone.size()) && !cdetect::notHere(0xD, &gone[0], gone.size()));
+        check("01 does not count as a refused field", !cdetect::plainRefused(0x220, &gone[0], gone.size()) && cdetect::plainRefused(0x220, &field[0], field.size()));
+    }
+    // where a 6WA's guidance shows (268): the state word when the HUD is on, else the size
+    check("5C78, no size yet: on the HUD", cdetect::onHud(0x5C78 & 0x4004, 0, 0));
+    check("5C78 and an old size of the cluster: on the HUD", cdetect::onHud(0x5C78 & 0x4004, 226, 160));
+    check("5C7C, no size yet: in the cluster", !cdetect::onHud(0x5C7C & 0x4004, 0, 0));
+    check("5C7C and an old size of the HUD: in the cluster", !cdetect::onHud(0x5C7C & 0x4004, 184, 94));
+    check("the HUD off: in the cluster", !cdetect::onHud(0x1C78 & 0x4004, 0, 0) && !cdetect::onHud(0x1000 & 0x4004, 226, 160));
+    check("the small pair at full size: 5C7C alone", cdetect::besideHud(0x5C7C & 0x4004) && !cdetect::besideHud(0x5C78 & 0x4004) &&
+          !cdetect::besideHud(0x1C78 & 0x4004) && !cdetect::besideHud(-1));
+    check("5478, then the size of the cluster: moved there", cdetect::placeWord(0x5478 & 0x4004, true, 226, 160) == 0x4004);
+    check("... then the size of the HUD: back on it", cdetect::placeWord(0x5478 & 0x4004, true, 184, 94) == 0x4000);
+    check("5C7C, then the size of the HUD: moved there", cdetect::placeWord(0x5C7C & 0x4004, true, 184, 94) == 0x4000);
+    check("the word after the size: the word", cdetect::placeWord(0x4000, false, 226, 160) == 0x4000 && cdetect::placeWord(0x4004, false, 184, 94) == 0x4004);
+    check("the HUD off or no word: as it is", cdetect::placeWord(0x1C78 & 0x4004, true, 184, 94) == 0 && cdetect::placeWord(-1, true, 184, 94) == -1);
+    check("no word: by the size", cdetect::onHud(-1, 184, 94) && !cdetect::onHud(-1, 226, 160) && !cdetect::onHud(-1, 0, 0));
+    // a forced 6WA asked for 0x17 again (383): until found, not for the colour layout, not when the list names a 6WA
+    check("forced 6WA, list not known or a C01 one: asked for 0x17", cdetect::ask17(true, false, false, 0) && cdetect::ask17(true, false, false, 0xC01));
+    check("not when found, colour, or not forced", !cdetect::ask17(true, true, false, 0) && !cdetect::ask17(true, false, true, 0) && !cdetect::ask17(false, false, false, 0));
+    check("not when the list names a 6WA", !cdetect::ask17(true, false, false, 0xC00) && !cdetect::ask17(true, false, false, 0xC03));
     printf("%d/%d checks passed\n", g_n - g_fail, g_n);
     return g_fail ? 1 : 0;
 }

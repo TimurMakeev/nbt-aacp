@@ -200,6 +200,7 @@ static void (*fk_abort_hook)(void*);                 /* one-shot: at the start o
 static void* fk_abort_hook_arg;
 static void (*fk_attach_hook)(void*, const usbd_device_instance_t*);   /* every usbd_attach */
 static void* fk_attach_hook_arg;
+static int fk_attach_busy;                           /* usbd_attach answers EBUSY (the car's iPod handlers hold it) */
 static int fk_marked;                                /* after fk_mark_after_return: calls into the fake are counted */
 static unsigned fk_after_mark;
 /* usbd_connect fails with ENODEV at this call (1-based; 0: never) */
@@ -424,6 +425,13 @@ int usbd_attach(struct usbd_connection* conn, usbd_device_instance_t* inst, size
     pthread_mutex_unlock(&fk_m);
     if (hook)
         hook(harg, inst);   /* a test may stop the program here, on the thread that is attaching */
+    pthread_mutex_lock(&fk_m);
+    if (fk_attach_busy) {
+        pthread_mutex_unlock(&fk_m);
+        *out = 0;
+        return EBUSY;
+    }
+    pthread_mutex_unlock(&fk_m);
     *out = d;
     return EOK;
 }
@@ -899,6 +907,7 @@ void fk_reset(void)
     fk_select_hook = 0;
     fk_abort_hook = 0;
     fk_attach_hook = 0;
+    fk_attach_busy = 0;
     fk_marked = 0;
     fk_after_mark = 0;
     pthread_mutex_unlock(&fk_m);
@@ -1037,6 +1046,13 @@ void fk_set_attach_hook(void (*fn)(void*, const usbd_device_instance_t*), void* 
     pthread_mutex_lock(&fk_m);
     fk_attach_hook = fn;
     fk_attach_hook_arg = arg;
+    pthread_mutex_unlock(&fk_m);
+}
+
+void fk_set_attach_busy(int on)
+{
+    pthread_mutex_lock(&fk_m);
+    fk_attach_busy = on;
     pthread_mutex_unlock(&fk_m);
 }
 

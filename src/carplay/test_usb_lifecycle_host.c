@@ -80,6 +80,7 @@ void fk_set_sync_delay(unsigned ms);
 void fk_set_sync_hook(void (*fn)(void*), void* arg);
 void fk_set_select_hook(void (*fn)(void*), void* arg);
 void fk_set_attach_hook(void (*fn)(void*, const usbd_device_instance_t*), void* arg);
+void fk_set_attach_busy(int on);
 void fk_set_remove_on_select(int on);
 void fk_set_packet(unsigned packet);
 void fk_set_connect_fail(unsigned call);
@@ -354,9 +355,10 @@ int airplay_start(unsigned short port)
 long long screen_last_message(void) { return 0; }
 void ncm_pcap(const char* path) { (void)path; }
 int net_init(void) { return 0; }
-int ncm_start(const unsigned char mac[6], ncm_send_fn send, void* ctx)
+int ncm_start(const unsigned char mac[6], unsigned packet, ncm_send_fn send, void* ctx)
 {
     (void)mac;
+    (void)packet;
     (void)send;
     (void)ctx;
     fk_barrier_signal(BAR_NCM);
@@ -529,6 +531,19 @@ static void setup_configured(int no_mux, int no_ncm_data)
     n = cfg6_list(l, 2, 1, no_mux, no_ncm_data);
     fk_set_round(0, l, n);
     fk_set_mode(1, FK_NEVER);   /* nothing comes in from the iPhone: the reads stay with the stack */
+}
+
+/* usb_open ends the car's iPod handlers (popen of pidin, cp_usb.c end_ipod_handlers) when every interface is held: the
+ * test's own popen counts the calls and fails them, so nothing is run */
+static unsigned g_popen_calls;
+
+FILE* popen(const char* command, const char* mode)
+{
+    (void)command;
+    (void)mode;
+    ++g_popen_calls;
+    errno = ENOENT;
+    return 0;
 }
 
 /* ---- harness ---- */
@@ -782,6 +797,35 @@ static void sc_bridge_stop_in_ncm_data_wait(void)
     t = run_main(1, &rc);
     CHECK(rc == 1);
     CHECK(t >= 0 && t < STOP_MS);
+    check_closed();
+}
+
+/* every interface held (EBUSY) and SIGTERM as the first attach is tried: the program is ending, so the car's iPod
+ * handlers are not ended (they would be SIGKILLed for nothing): fix 6. The first scenario fails on a tree without the
+ * `&& !g_stop` of that condition; the second, without a stop, shows that the counter sees the call. */
+static void sc_stop_with_interfaces_held(void)
+{
+    int rc;
+    long long t;
+    setup_configured(0, 0);
+    fk_set_attach_busy(1);
+    fk_set_attach_hook(hook_attach_any, 0);
+    t = run_main(0, &rc);
+    CHECK(rc == 1);
+    CHECK(t >= 0 && t < STOP_MS);
+    CHECK(fk_attach_count() >= 1);   /* the attach was tried (and refused): the stop came where the gate is */
+    CHECK(g_popen_calls == 0);
+    check_closed();
+}
+
+static void sc_interfaces_held_no_stop(void)
+{
+    int rc;
+    setup_configured(0, 0);
+    fk_set_attach_busy(1);
+    run_main(0, &rc);
+    CHECK(rc == 1);
+    CHECK(g_popen_calls == 1);   /* the handlers are looked for once: nothing there, the start fails */
     check_closed();
 }
 
@@ -1127,6 +1171,9 @@ static const struct scen g_scen[] = {
     {"start: interfaces never reported, 4 tries, one live connection closed (fix 7)", sc_interfaces_never_reported},
     {"start: SIGTERM between the select and the reconnect, bridge (fix 6, 7)", sc_bridge_stop_in_reconnect},
     {"start: SIGTERM during the bridge's NCM data attach wait (fix 6, 7)", sc_bridge_stop_in_ncm_data_wait},
+    {"start: SIGTERM with every interface held, the iPod handlers are not ended (fix 6)",
+     sc_stop_with_interfaces_held},
+    {"start: every interface held, no stop: the handlers are looked for once (control)", sc_interfaces_held_no_stop},
     {"start: usb_open when already asked to end (fix 6)", sc_open_when_stopped},
     {"start: SIGTERM while waiting for nbt_keygen's keys (fix 6, 7)", sc_stop_waiting_for_keys},
     {"hold: SIGTERM while waiting for the file, workers joined (fix 7)", sc_hold_sigterm},

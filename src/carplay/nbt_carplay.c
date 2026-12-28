@@ -234,7 +234,10 @@ static int g_have_rx, g_have_notify;
  * disconnect. Only those that were created. The watchers are not joined and do not use the pipes: watch() can be in
  * an AirPlay event send (airplay_night_poll), which takes up to EV_SEND_MS = 20 s (cp_airplay.c); gone_watch
  * (wireless) sends nothing and ends the process 2 s after g_stop. The NCM sender (cp_ncm.c) is not joined either:
- * after usb_close its sends are refused. */
+ * after usb_close its sends are refused.
+ * The joins are not bounded: a worker inside ncm_input (lwIP, AirPlay) that does not return keeps `over:` and
+ * fail_usb() in pthread_join, where before the process would have ended anyway. native_service ends a process that
+ * does not stop with SIGKILL after about 5 s. Not verified on QNX 6.5. */
 static void join_workers(void)
 {
     if (g_have_rx)
@@ -247,8 +250,10 @@ static void join_workers(void)
 
 /* A start that failed after usb_open was called: the USB side is closed before the process ends (a reader may have a
  * transfer with the stack; usb_close ends it before it disconnects, and it also disconnects the connection of a
- * usb_open that failed half way). Nothing else of the session was started yet (carkit, audio, the call runtime). With
- * --wireless-local there is no USB side: usb_close finds no connection (conn is 0) and only sets its flag. */
+ * usb_open that failed half way). The session itself (carkit, audio, the call runtime) was not started yet; what main()
+ * started before the USB part (location_start, watch, gone_watch) goes on and ends with the process: g_stop
+ * is set here, they are not joined. With --wireless-local there is no USB side: usb_close finds no connection (conn is
+ * 0) and only sets its flag. */
 static int fail_usb(void)
 {
     g_stop = 1;
@@ -822,7 +827,8 @@ int main(int argc, char** argv)
             return fail_usb();
         if (g_opt.pcap)
             ncm_pcap(g_opt.pcap);
-        if (net_init() || ncm_start(g_usb.mac, ncm_send, 0) || pthread_create(&g_t_rx, 0, ncm_rx, 0))
+        if (net_init() || ncm_start(g_usb.mac, g_usb.ncm_out.packet, ncm_send, 0) ||
+            pthread_create(&g_t_rx, 0, ncm_rx, 0))
             return fail_usb();
         g_have_rx = 1;
         if (g_usb.have_int)

@@ -14,9 +14,13 @@
 //   input.fifo (nbt_knob) --> handle_input() --> AASession key / rotary events
 //   AASession navigation callback --> nav_status() --> /fs/ram3/nbt-aa-native/nav.state
 #include "aa_video_capture.h"
+#include "aa_heading.h"
+#include "aa_nav_hold.h"
 #include "aa_session.hpp"
 #include "aa_media_out.hpp"
 #include "aa_mic.hpp"
+#include "day_night.h"
+#include "decoder/nbt_picture_stale.h"
 #include <sys/socket.h>
 #include <sys/select.h>
 #include <sys/stat.h>
@@ -63,7 +67,7 @@ namespace {
 //   0x8005 NextTurnDistanceEvent     {1 distance_m, 3 display_distance_e3, 4 unit}
 // Maneuver type = androidx.car.app.navigation.model.Maneuver TYPE_*.
 // nav.state is written atomically (tmp + rename) whenever something changes, and every 5 s while the phone guides
-// (nav_keep); the file is small and in RAM.
+// (nav_keep); the file is small and in RAM. A new manoeuvre waits for its distance (aa_nav_hold.h).
 enum NavMessage {
     kNavStatus = 0x8003,
     kNextTurnEvent = 0x8004,         // old phones
@@ -88,6 +92,7 @@ struct NavInfo {
     NavInfo() : status(0), type(0), unit(0), type2(-1), dest_unit(0), dist_m(-1), eta_sec(-1), exit_angle(0), exit_no(0), has_angle(false), seq(0) {}
 };
 NavInfo g_nav;
+aa_nav_hold g_nav_hold = {0, 0, 0};
 pthread_mutex_t g_nav_mx = PTHREAD_MUTEX_INITIALIZER;   // nav_status: AASession's protocol thread; nav_keep: the main loop
 
 // ---- minimal protobuf reader (no generated code on the head unit) ----
@@ -247,9 +252,18 @@ void step_road(const uint8_t* st, size_t sn, bool cue, std::string& road)
     }
 }
 
+long long now_ms();
+
 void nav_write()
 {
     char buf[768];
+    const int go = aa_nav_hold_write(&g_nav_hold, now_ms());
+    if (!go)
+        return;
+    if (go == 2) {   // the distance known is the manoeuvre's before
+        g_nav.dist_m = -1;
+        g_nav.dist_text.clear();
+    }
     ++g_nav.seq;
     int n = snprintf(buf, sizeof(buf),
                      "seq=%u\nstatus=%d\ntype=%d\nangle=%lld\nhas_angle=%d\ndist_m=%lld\ndist_text=%s\nunit=%d\nroad=%s\n"
@@ -276,6 +290,7 @@ void nav_update(uint16_t id, const uint8_t* b, size_t len)
     long long x;
     const uint8_t* d;
     size_t n;
+    const NavInfo was = g_nav;
     if (id == kNavStatus) {
         if (pb_int(b, len, 1, &x)) {
             g_nav.status = (int)x;
@@ -284,6 +299,9 @@ void nav_update(uint16_t id, const uint8_t* b, size_t len)
                 g_nav.dest_dist.clear();
                 g_nav.eta_sec = -1;
                 g_nav.dest_unit = 0;
+                g_nav.dist_m = -1;   // the next route's first manoeuvre must not get it
+                g_nav.dist_text.clear();
+                aa_nav_hold_end(&g_nav_hold);
             }
         }
     } else if (id == kNavState) {
@@ -353,8 +371,10 @@ void nav_update(uint16_t id, const uint8_t* b, size_t len)
         const uint8_t* sd;
         size_t sdn;
         if (pb_sub(b, len, 1, &sd, &sdn) && pb_sub(sd, sdn, 1, &d, &n)) { // step_distance.distance
-            if (pb_int(d, n, 1, &x))
+            if (pb_int(d, n, 1, &x)) {
                 g_nav.dist_m = x;
+                aa_nav_hold_dist(&g_nav_hold, was.dist_m, x);
+            }
             g_nav.dist_text = pb_str(d, n, 2);
             if (pb_int(d, n, 3, &x))
                 g_nav.unit = (int)x;
@@ -398,8 +418,10 @@ void nav_update(uint16_t id, const uint8_t* b, size_t len)
         if (!g_nav.status)
             g_nav.status = 1;
     } else if (id == kNextTurnDistanceEvent) {
-        if (pb_int(b, len, 1, &x))
+        if (pb_int(b, len, 1, &x)) {
             g_nav.dist_m = x;
+            aa_nav_hold_dist(&g_nav_hold, was.dist_m, x);
+        }
         if (pb_int(b, len, 4, &x))
             g_nav.unit = (int)x;
         if (pb_int(b, len, 3, &x)) { // display distance in 1/1000 of the unit
@@ -412,6 +434,11 @@ void nav_update(uint16_t id, const uint8_t* b, size_t len)
         }
     } else
         return;
+    if (id == kNavState || id == kNextTurnEvent) {
+        const bool turn = g_nav.type != was.type || g_nav.exit_no != was.exit_no || g_nav.has_angle != was.has_angle ||
+                          (g_nav.has_angle && g_nav.exit_angle != was.exit_angle);
+        aa_nav_hold_step(&g_nav_hold, turn, turn || g_nav.road != was.road, was.dist_m, now_ms());
+    }
     printf("[NAV] msg 0x%04X status=%d type=%d angle=%lld dist=%lldm '%s' road='%s'\n", id, g_nav.status, g_nav.type,
            g_nav.has_angle ? g_nav.exit_angle : -1LL, g_nav.dist_m, g_nav.dist_text.c_str(), g_nav.road.c_str());
     nav_write();
@@ -432,10 +459,13 @@ void nav_status(uint16_t id, const uint8_t* b, size_t len, void*)
 void nav_keep(long long now)
 {
     static long long next = 0;
-    if (now < next)
-        return;
-    next = now + 5000;
     pthread_mutex_lock(&g_nav_mx);
+    const bool waited = g_nav_hold.until && now >= g_nav_hold.until;   // the new manoeuvre's distance did not come
+    if (now < next && !waited) {
+        pthread_mutex_unlock(&g_nav_mx);
+        return;
+    }
+    next = now + 5000;
     if (g_nav.status == 1 || g_nav.status == 3)
         nav_write();
     pthread_mutex_unlock(&g_nav_mx);
@@ -459,8 +489,9 @@ struct LiveQueue {
     std::deque<bool> frame;                  // per item: a video frame (true) or codec config (video flow control)
     size_t bytes;                            // total size of items
     bool stop, dropping;                     // dropping: skipping frames until the next IDR / config
+    bool current;                            // the last picture given to the decoder is the phone's last (live_alive)
     unsigned dropped, drops;                 // dropped frames, number of drop runs
-    LiveQueue() : bytes(0), stop(false), dropping(false), dropped(0), drops(0)
+    LiveQueue() : bytes(0), stop(false), dropping(false), current(false), dropped(0), drops(0)
     {
         pthread_mutex_init(&m, 0);
         pthread_cond_init(&cv, 0);
@@ -490,13 +521,39 @@ struct Capture {
     // (10 frames) ahead of the decoder. NBT_AA_VIDEO_ACKS=0: acked on arrival as before.
     nbt::AASession* session;
     bool vacks;
+    volatile unsigned from_phone;   // reader thread: ms (low 32 bits) when something last came from the phone
     Capture() : socket(-1), data(-1), index(-1), error(0), bytes(0), frames(0), configs(0), frame_limit(300), live(false),
-                session(0), vacks(false)
+                session(0), vacks(false), from_phone(0)
     {
         pthread_mutex_init(&mutex, 0);
     }
     ~Capture() { pthread_mutex_destroy(&mutex); }
 };
+
+// a still screen (car 2026-12-26: the phone list went after 5 s): nbt_decoder told that the last picture stands. Not a
+// video frame for the flow control; not needed while pictures wait in the queue. Never for a picture that is not the
+// phone's last: frames dropped since, or the page was away (live_away) and the phone's new one has not come
+void live_alive(Capture* c)
+{
+    LiveQueue& q = c->queue;
+    pthread_mutex_lock(&q.m);
+    if (q.items.empty() && q.current) {
+        static const uint8_t alive[] = CP_ALIVE;
+        q.items.push_back(std::vector<uint8_t>(alive, alive + sizeof(alive) - 1));
+        q.frame.push_back(false);
+        q.bytes += sizeof(alive) - 1;
+        pthread_cond_signal(&q.cv);
+    }
+    pthread_mutex_unlock(&q.m);
+}
+
+// the phone gets the screen back: until its next frame the decoder has the picture from before
+void live_away(Capture* c)
+{
+    pthread_mutex_lock(&c->queue.m);
+    c->queue.current = false;
+    pthread_mutex_unlock(&c->queue.m);
+}
 
 // Annex-B access unit contains an IDR slice (NAL type 5)?
 bool has_idr(const uint8_t* p, size_t n)
@@ -530,6 +587,7 @@ void live_enqueue(Capture* c, const uint8_t* p, size_t n, bool config)
     if (q.bytes + n > kLiveBudget) {
         if (!restart) {
             q.dropping = true;
+            q.current = false;
             ++q.drops;
             ++q.dropped;
             pthread_mutex_unlock(&q.m);
@@ -549,6 +607,8 @@ void live_enqueue(Capture* c, const uint8_t* p, size_t n, bool config)
     q.dropping = false;
     q.items.push_back(std::vector<uint8_t>(p, p + n));
     q.frame.push_back(!config);
+    if (!config)
+        q.current = true;
     // NBT_AA_PAD (bytes, car 2026-11-07): a static Android Auto screen is only ~600 bytes per frame (~16 KB/s), so any
     // byte-sized input buffer of the decoder chain (HTTP client, demuxer) delays the picture by seconds. Each access
     // unit is padded with one H.264 filler NAL (type 12, ignored by decoders) up to this size.
@@ -719,6 +779,7 @@ void* reader(void* v)
         if (!c->transfer(c->transport, 1, b, &n) || !n || n > sizeof(b) || !write_all(c->socket, b, n))
             break;
         const long long t = now_ms();
+        c->from_phone = (unsigned)t;
         if (last && t - last >= 1500)
             printf("AA_USB_PAUSE %lld ms without data from the phone, then %u bytes\n", t - last, n);
         last = t;
@@ -806,14 +867,15 @@ const char* const kInputFifo = "/fs/ram3/nbt-aa-native/input.fifo";
 
 // Car day/night for Android Auto's night mode (dark maps at night). "Color scheme" in Advanced (user 2026-12-06:
 // color-scheme in the package, "day" / "night") forces it; Automatic (no file) follows the headlights, as before: this
-// NBT has no day/night car data property, so the HMI plugin writes CDS controls.headlights to kHeadlightsFile as
+// NBT has no day/night car data property, so the HMI plugin writes CDS controls.headlights to kHeadlightsFile (nightPoll) as
 // '{"headlights":N}'; 0 = day, anything else = night. Returns 1 night, 0 day, -1 unknown (Automatic without the
 // headlights' value, or an error answer: keep what the phone has). Checked once a second, so a change applies at once.
-const char* const kHeadlightsFile = "/fs/ram3/nbt-aa-headlights";
-const char* const kColorSchemeFile = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/color-scheme";
+// The rule is day_night.h's (nbt_decoder.c takes the same for Android Auto's volume look).
+const char* const kHeadlightsFile = NBT_DAY_NIGHT_HEADLIGHTS;
+const char* const kColorSchemeFile = NBT_DAY_NIGHT_SCHEME;
 int car_night()
 {
-    char b[96];
+    char b[NBT_DAY_NIGHT_TEXT];
     {
         const int cfd = open(kColorSchemeFile, O_RDONLY);
         if (cfd >= 0) {
@@ -821,8 +883,8 @@ int car_night()
             close(cfd);
             if (cn > 0) {
                 b[cn] = 0;
-                if (!strncmp(b, "night", 5)) return 1;
-                if (!strncmp(b, "day", 3)) return 0;
+                const int forced = nbt_day_night(b, 0);
+                if (forced >= 0) return forced;
             }
         }
     }
@@ -834,19 +896,25 @@ int car_night()
     if (n <= 0)
         return -1;
     b[n] = 0;
-    const char* p = strstr(b, "\"headlights\":");
-    if (!p)
-        return -1;
-    p += 13;
-    if (*p < '0' || *p > '9')
-        return -1;
-    return atoi(p) != 0 ? 1 : 0;
+    return nbt_day_night(0, b);
 }
 
 // The car's position for Android Auto (Features "Use the car's GPS for Android Auto *": boot.sh sets NBT_CAR_GPS=1;
 // Rainer Tok's, discussion 56, 2026-12-14): the plugin's line in /fs/ram3/nbt-aa-gps (aa_entry_plugin.cpp gpsLine)
 // goes to the session once a second while it is at most 30 s old; patches/nbt-aad-zz-sensor-gps.patch declares the
-// LOCATION sensor and sends it once the phone has started it.
+// LOCATION sensor and sends it once the phone has started it. The line's heading is the car's number taken as degrees:
+// it is read the way that fits the way driven, as nbt_carplay does (aa_heading.h); the gear for that comes from the
+// plugin's /fs/ram3/nbt-aa-vehicle. The log says how it is read when that is settled and when it changes, never a
+// heading.
+struct CarHeading {
+    aa_heading h;
+    int said;
+    time_t mtime;
+    char line[128];
+    CarHeading() : said(-1), mtime(0) { aa_heading_init(&h); line[0] = 0; }
+};
+CarHeading g_heading;
+
 void car_position(nbt::AASession& session)
 {
     const int fd = open("/fs/ram3/nbt-aa-gps", O_RDONLY);
@@ -858,8 +926,26 @@ void car_position(nbt::AASession& session)
     const ssize_t n = fstat(fd, &st) == 0 && time(0) - st.st_mtime <= 30 ? read(fd, b, sizeof(b) - 1) : 0;
     close(fd);
     b[n > 0 ? n : 0] = 0;
-    if (sscanf(b, "%d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]) == 7)
-        session.postLocation(v[0], v[1], v[2], v[3], v[4] != 0, v[5], v[6] != 0);
+    if (sscanf(b, "%d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]) != 7)
+        return;
+    int bearing = 0;
+    bool has = false;
+    if (st.st_mtime != g_heading.mtime || strcmp(b, g_heading.line)) {   // a new line (read once a second)
+        char g[800];
+        const int vfd = open("/fs/ram3/nbt-aa-vehicle", O_RDONLY);
+        const ssize_t gn = vfd >= 0 ? read(vfd, g, sizeof(g) - 1) : 0;
+        if (vfd >= 0)
+            close(vfd);
+        g[gn > 0 ? gn : 0] = 0;
+        g_heading.mtime = st.st_mtime;
+        snprintf(g_heading.line, sizeof(g_heading.line), "%s", b);
+        has = aa_heading_line(&g_heading.h, now_ms(), v, aa_heading_reverse(g), &bearing) != 0;
+        char t[160];
+        if (aa_heading_said(&g_heading.h, &g_heading.said, t, sizeof(t)))
+            printf("AA_GPS %s\n", t);
+    } else
+        has = aa_heading_bearing(&g_heading.h, &bearing) != 0;
+    session.postLocation(v[0], v[1], v[2], bearing, has, v[5], v[6] != 0);
 }
 
 bool allowed_key(unsigned k)
@@ -1011,6 +1097,9 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         printf("AA_NIGHT car is in %s mode at session start\n", night_posted ? "night" : "day");
     }
     long long next_night_check = 0;
+    unsigned alive_at = 0;
+    const char* own = getenv("NBT_AA_DECODER");   // native_service: nbt_decoder reads the FIFO, not the stock player
+    const bool keep_still = c.live && own && !strcmp(own, "1");
     const char* gps = getenv("NBT_CAR_GPS");
     const bool car_gps = c.live && gps && !strcmp(gps, "1");
     printf("AA_VIDEO_CAPTURE_BEGIN max_seconds=%u max_bytes=8388608 max_frames=%u no_display=1 no_audio_playback=1\n",
@@ -1085,11 +1174,16 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         }
         if (!bye_until && g_refocus_at && now_ms() >= g_refocus_at) {
             g_refocus_at = 0;
+            live_away(&c);
             session.postVideoFocus(true);
             printf("AA_FOCUS projection given back to the phone\n");
         }
         if (c.live)
             nav_keep(now_ms());
+        if (!bye_until && keep_still && shown_state && alive_due((unsigned)now_ms(), alive_at, c.from_phone)) {
+            alive_at = (unsigned)now_ms();
+            live_alive(&c);
+        }
         if (!bye_until && c.live && now_ms() >= next_night_check) {
             next_night_check = now_ms() + 1000;
             const int n = car_night();
@@ -1103,10 +1197,13 @@ extern "C" int nbt_video_capture_run(nbt_capture_transfer transfer, void* contex
         }
         if (!bye_until && bg_focus && now_ms() >= next_focus_check && now_ms() - start >= 2000) {
             next_focus_check = now_ms() + 250;
-            const int visible = access("/fs/ram3/nbt-aa-hidden", F_OK) != 0 ||
-                                access("/fs/ram3/nbt-aa-behind", F_OK) == 0;   // behind: seen under iDrive's popup
+            int visible = access("/fs/ram3/nbt-aa-hidden", F_OK) != 0 ||
+                          access("/fs/ram3/nbt-aa-behind", F_OK) == 0;   // behind: seen under iDrive's popup
+            if (unlink(DECODER_KEY) == 0 && shown_state)
+                visible = 0;   // away and back, for the key frame
             if (visible != shown_state) {
                 shown_state = visible;
+                live_away(&c);
                 session.postVideoFocus(visible != 0);
                 printf("AA_VIDEO_FOCUS %s\n", visible ? "PROJECTED (page on screen)" : "NATIVE (iDrive on screen)");
             }
