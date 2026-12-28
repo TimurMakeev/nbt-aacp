@@ -12,6 +12,7 @@
  * stereo) / 23 (48 kHz stereo), ALAC 18 / 20 (44.1 / 48 kHz, 16 bit stereo; FFmpeg's decoder), Opus 28 / 29 / 30
  * (16 / 24 / 48 kHz mono); AAC-ELD (24-27, 31, 32, 43) not taken.
  */
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 #include "cp.h"
@@ -22,7 +23,15 @@
 #endif
 
 int alac_frames;
-pthread_mutex_t avcodec_m = PTHREAD_MUTEX_INITIALIZER;
+
+void avcodec_lock(int on)
+{
+    static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
+    if (on)
+        pthread_mutex_lock(&m);
+    else
+        pthread_mutex_unlock(&m);
+}
 
 int audio_format(unsigned long long format, int* codec, int* rate, int* channels)
 {
@@ -122,7 +131,7 @@ struct decoder* decoder_open(int codec, int rate, int channels)
                                           (unsigned char)(r >> 8), (unsigned char)r};
         AVCodec* c;
         int ok = 0;
-        pthread_mutex_lock(&avcodec_m);
+        avcodec_lock(1);
         avcodec_register_all();
         c = avcodec_find_decoder(AV_CODEC_ID_ALAC);
         d->alac = c ? avcodec_alloc_context3(c) : 0;
@@ -133,7 +142,7 @@ struct decoder* decoder_open(int codec, int rate, int channels)
             d->alac->thread_count = 1;
             ok = avcodec_open2(d->alac, c, 0) >= 0;
         }
-        pthread_mutex_unlock(&avcodec_m);
+        avcodec_lock(0);
         if (!ok)
             goto fail;
         d->rate = rate;
