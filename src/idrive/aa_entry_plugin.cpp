@@ -3,12 +3,9 @@
 // loader libNbtAndroidAuto.so that iDrive loads (aa_loader.c: which slot, the "unproven" mark, the stick).
 //
 // The picture is not drawn by this page: nbt_decoder shows the car's video window in front of the HMI. This plugin
-//   - the main page is the hold state 13 (user 2026-12-04: the entry and start at boot open it directly; the menu page
-//     10 and the status page 14 are gone, see "the pages" below), iDrive's TerminalUI page type, always in full screen
-//     (user 2026-12-04: one look for every status), the picture flag cleared (/fs/ram3/nbt-aa-hidden removed): the
-//     picture while a session runs, else the connection status (from /fs/ram3/nbt-aa-state, written by native_service
-//     at least every 2 s) and "Press OPTION for ... Settings" under it. Its focus creates /fs/ram3/nbt-aa-request.
-//   - OPTION there: iDrive's option panel with Settings (40) and its pages behind it (see "the pages" below)
+//   - state 9071 shows the same status in the source preview. Only focus can request projection.
+//     State 13 takes fullscreen control when the receiver and decoder both have a picture.
+//   - OPTION there: iDrive's option panel with Settings (40), Advanced (42) and "Reset values" (44) behind it
 //   - brings Android Auto / CarPlay to the front: iDrive is moved to the inert hold state 13, where controller turns /
 //     pushes / tilts do nothing in iDrive (nbt_knob forwards them to the phone). Same idea as the NBT-AAD reference
 //     rhmiapp state 13 and iDrive's own ST_CarPlay state.
@@ -32,10 +29,12 @@
 #include "oe_audio_probe.hpp"
 #include "lum_probe.hpp"
 #include "coding_row.hpp"
+#include "multimedia_entry.hpp"
 #include "../carplay/nbt_keygen.h"
 #include "../wifi/vin7.h"
 #include "settings.hpp"
 #include "devices.hpp"
+#include "ru_choices.hpp"
 #include "rules_patch.hpp"
 #include <fcntl.h>
 #include <errno.h>
@@ -95,6 +94,8 @@ public:
     // _ZN3bmw9PluginApp11updateModelEjPKc (this car's libAppFramework.A.so): an raDataModel's text, as BMW's own pages
     // fill labels such as "BT Name:" (About, 2026-12-06)
     void updateModel(unsigned,const char*);
+    // The byte-string overload is Latin-1. BMW exports this UTF-16 overload for dynamic labels.
+    void updateModel(unsigned,const BasicString<unsigned short>&);
     // this car's libAppFramework.A.so (2026-11-17): start() = state 0/4 -> 1 + PluginAppHandler::start() (the queue of
     // post()ed runnables is served from then on); the HMI calls it only when the page is first opened.
     bool start();
@@ -170,28 +171,16 @@ const unsigned kEvOpenApp=785, kOpenAppAction=728;
 const char* const kTuiKey="/fs/ram3/nbt-aa-tuikey";
 const char* const kRekey="/fs/ram3/nbt-aa-rekey";
 const unsigned kHoldState=13, kFocus=1, kVisible=11;
-// The status line of the hold state 13, model 761 (user 2026-12-04: iDrive covers the start of the line in full
-// screen): the status texts with leading spaces, ids kHoldPadFirst.. in the order of kHoldPadOf
-// (make_aa_entry_resources.py, HOLD_STATUS). Under it, on two lines, where the settings are (user 2026-12-04): model
-// 762 "Press OPTION for" (XML), model 763 "Settings." (XML, text 79); the same leading spaces.
-const unsigned kHoldStatusModel=761, kHoldPadFirst=70;
-// The session's stage (user 2026-12-07): while native_service's state is a session being set up (connecting, starting,
-// running) and /fs/ram3/nbt-aa-step names a stage (not "ready"), label 1084 shows it in place of label 41, on two lines
-// (1084, 1085; words wrapped at kStepWidth characters, English only), with the same leading spaces. Otherwise label 41
-// shows the status as before and 1085 stays empty. native_service, nbt_carplay and oneplus_native write the file
-// (docs/FORK-CHANGES.md); "ready" when the first picture arrived. kStepWidth: emulator 2026-12-07, a line of 34
-// characters lost its start (iDrive shows the end of a label too long for it), 31 did not; 30 leaves room for wide
-// letters.
-const unsigned kStatusLabel=41, kStepLabel=1084, kStepModel1=1086, kStepModel2=1087, kStepWidth=30, kHoldPad=30;
+const unsigned kPreviewState=9071, kPreviewButton=9072;
+const unsigned kHoldStatusModel=761, kStatusLabel=41, kFallbackLabel=848;
+const unsigned kStepLabel=1084, kStepSecond=1085, kStepModel1=1086, kStepModel2=1087, kStepWidth=30;
+const unsigned kWaiting=8136, kDisconnected=8137, kEvConnect=9077;
 // TERMINALUI_VIDEMODEVISIBLE: the page's layer for a video behind iDrive's window (rules_patch.hpp). The plugin
 // interface's own number, 49 in HmiMain3D B13322A, G14024I and H14163B alike (the case of its log text, 2026-12-23).
 const unsigned kTuiSeeThrough=49;
 const char* const kStepFile="/fs/ram3/nbt-aa-step";
-const unsigned kHoldPadOf[]={2,3,4,5,6,7,8,9,46};
-unsigned holdText(unsigned text) {
-    for(unsigned i=0;i<sizeof(kHoldPadOf)/sizeof(kHoldPadOf[0]);++i)if(kHoldPadOf[i]==text)return kHoldPadFirst+i;
-    return text;
-}
+const char* const kConnecting="/fs/ram3/nbt-aa-connecting";
+const char* const kNoPicture="/fs/ram3/nbt-aa-no-picture";
 // --- the pages (user 2026-12-04; the menu page 10 of 2026-11-27 and the status page 14 are gone; no menu entry since
 //   2026-12-06, applicationType CarSharing, application 16: ConnectedDrive left alone): a long BACK and "Bring session to front" open the hold
 //   state 13 (above). OPTION there: iDrive's option panel -> Settings, page 40. The menu (owner 2026-12-21; the
@@ -219,7 +208,7 @@ unsigned holdText(unsigned text) {
 //       nbt_remote or ends it; Hide image; software decoding and 30 FPS, after a reboot; Android Auto DPI, a gauge,
 //       kDpi; rounded corners; Favourites first), Reset (44: every setting to its default, no device used),
 //       Reboot (33 / 34), About (52: the slots, Reboot and use slot B / A, 53)
-//   A row with a value is a list of one row, drawn as two plain columns (no rule of ours); its push opens
+//   A row with a value is a list of one row, title only on Connections and two columns elsewhere; its push opens
 //   the selection page (choiceRowAction), a list of the options (choiceTable, choiceListAction). The device lists are lists with a tick as their first column (deviceTable).
 // Checkboxes are raActions (PluginApp::addHandler(action, delegate)): the plugin flips the flag file and sets the
 // raBoolModel. Flags are read live by their users (native_service before every connection, nbt_knob on every BACK,
@@ -736,6 +725,10 @@ void sideOpening(){
     const int fd=open("/fs/ram3/nbt-aa-native/annexb.fifo",O_WRONLY|O_NONBLOCK);
     if(fd>=0)close(fd);
 }
+// Side view uses a synthetic PDC value, so CDS may never send an off event.
+void sideClosed(){
+    if(g_sideFile&&!g_pdcActive){g_sideFile=false;pdcFile(2);}
+}
 // still "on" although our page is in front (pdcOverOnOurFocus / pdcOverInFront): over
 void pdcTakenOff(const char* why="parking assistant: our page has the focus, taken as off (the car sent no off), gear"){
     g_pdcActive=false;g_pdcFromAa=false;g_pdcBack=false;g_pdcReturnUntil=0;
@@ -880,6 +873,20 @@ bool cdsNum(const char* t,const char* key,double* v){
     *v=strtod(p+n,&e);
     return e!=p+n;
 }
+// CDS also selects the language for the instrument cluster lists in nbt_knob.
+const char* const kClusterRu="/fs/ram3/nbt-aa-cluster-ru";
+bool g_menuRu=false;
+bool onMenuLanguage(void*,const bmw::BasicString<unsigned short>& v) {
+    char text[96];cdsText(v,text,sizeof(text));
+    double language;
+    if(cdsNum(text,"language",&language) && language>=1 && language<255 && language==(int)language){
+        g_menuRu=ruchoices::useRussian(language,g_menuRu);
+        if(g_menuRu)touch(kClusterRu);
+        else unlink(kClusterRu);
+        plog("CDS vehicle.language",(int)language);
+    }
+    return true;
+}
 // one write in place, whole for its readers, as the speed changes all the time while driving: a new file and a rename each
 // time also gave /fs/ram3 a new time stamp, and nbt_knob reads the directory again at each (flagsNew). Never shorter than
 // before (empty lines), so nothing old stays behind the text
@@ -971,6 +978,9 @@ public:
         bmw::BasicString<char> dm("driving.mode");
         bmw::CdsDelegate ddm={app,&onDriveMode};
         g_gpsOn=flagSet(kFlagCarGps);   // before the handlers: the first values may come at once
+        bmw::BasicString<char> lang("vehicle.language");
+        bmw::CdsDelegate dl={app,&onMenuLanguage};
+        app->cdsAddPropertyChangedEventHandler(lang,0,dl);
         app->cdsAddPropertyChangedEventHandler(g,0,dg);
         app->cdsAddPropertyChangedEventHandler(p,0,dp);
         app->cdsAddPropertyChangedEventHandler(d,0,dd);
@@ -999,6 +1009,8 @@ public:
         registered=false;
         bmw::BasicString<char> g("driving.gear"),p("sensors.PDCStatus"),d("controls.headlights"),c("communication.currentCallInfo");
         bmw::BasicString<char> kp("driving.keyPosition"),hd("hmi.display");
+        bmw::BasicString<char> lang("vehicle.language");
+        app->cdsRemovePropertyChangedEventHandler(lang);
         app->cdsRemovePropertyChangedEventHandler(g);
         app->cdsRemovePropertyChangedEventHandler(p);
         app->cdsRemovePropertyChangedEventHandler(d);
@@ -1015,6 +1027,21 @@ public:
 };
 CdsSubscribe g_cds;
 // HMI thread, every 250 ms once started: titles and texts by the phone, show requests
+// Both source lists can display a page without selecting it. Only FOCUS
+// schedules an open. Never request the phone, audio or fullscreen on VISIBLE.
+class PreviewPage : public bmw::Runnable {
+public:
+    Entry* e;
+    bool focused, visible, queued, manual, automatic, armed;
+    long long requested, sentAt;
+    PreviewPage():e(0),focused(false),visible(false),queued(false),manual(false),automatic(false),armed(false),requested(0),sentAt(0) {}
+    static bool focus(void*,const bmw::Parcel&);
+    static bool visibility(void*,const bmw::Parcel&);
+    void run();
+    void refresh(unsigned text,bool running);
+    void button(bool on);
+    bool blocked() const;
+};
 class TargetPoll : public bmw::Runnable {
 public:
     bmw::PluginApp* app; Entry* e; bool active;
@@ -1046,6 +1073,7 @@ public:
     BoxSlot boxSlots[kBoxCount];
     RowSlot rowSlots[kChoiceCount];
     PageSlot pageSlots[kPageCount];
+    bool menuRu;
     int shownChoice[kChoiceCount];
     int shownOverlayRow, shownForwards;        // page 74's first row (its value), page 50's ticks (-1: not sent yet)
     int shownRow[kChoiceCount];                // the value each row's list shows (-1: not sent yet)
@@ -1055,9 +1083,9 @@ public:
     int shownDpi;    // the Android Auto DPI gauge's step as last set (-1: not yet)
     int shownGreyed[kGreyedCount];
     bmw::PluginApp* app;
-    bool stopping, polling, running, linesOff;   // linesOff: holdLines
-    long long behindOffMs;   // behind() ends then
-    bool behindArrival;      // behind() since our page came on the screen from another one, not since a popup over it
+    bool stopping, polling, running;
+    long long waitSince, behindOffMs;   // behind() ends then
+    bool behindArrival;   // the page is arriving, rather than a popup leaving
     unsigned focusMask, visibleMask, menuMask;   // menuMask: our menu pages with the focus (2 settings, 4 system, 8 reset, 16 about, 64 logging,
                                                  // 512 dead reckoning, kPageBit << i: kPages[i])
     unsigned shownText, shownListenText, shownTitle; int shownBox[kBoxCount], shownListen, shownListenEnabled;
@@ -1069,9 +1097,10 @@ public:
     RedirectCheck redirectCheck;
     BackTo backAdvanced, backAbout, backDr;   // to the page before (after Reset / Reboot: No, a selection, "Manage USB devices": OK), 52 (after a slot's No)
     TargetPoll target;
+    PreviewPage preview;
     KeyWatch keyWatch;
     HoldSlot slots[kHoldCount];
-    Entry():app(0),stopping(false),polling(false),running(false),linesOff(false),behindOffMs(0),behindArrival(false),focusMask(0),visibleMask(0),menuMask(0),
+    Entry():menuRu(false),app(0),stopping(false),polling(false),running(false),waitSince(0),behindOffMs(0),behindArrival(false),focusMask(0),visibleMask(0),menuMask(0),
             shownText(0),shownListenText(0),shownTitle(0),shownListen(-1),shownListenEnabled(-1),shownStepping(-1),window(0),holds(0),lastSideHold(0),lastAutoHold(0),lastSideHoldMs(-100000),lastHoldMs(-100000),lastFocusMs(0),lastBoxMs(-100000),
             backAdvanced(~0u,"back to the page before (BACK), a menu page has the focus"),backAbout(16,"back to the about page (BACK), there"),backDr(512,"back to the dead reckoning page (BACK), there"),showUntilMs(0),showRetryAtMs(0),showAnyway(false) {
         checker.e=this; verifier.e=this; redirectCheck.e=this; target.e=this; keyWatch.e=this; backAdvanced.e=this; backAbout.e=this; backDr.e=this; shownDrReset=-1;
@@ -1105,8 +1134,15 @@ public:
         if(t-window>=60){window=t;holds=0;}
         if(counted&&++holds>10){plog("hold refused by loop guard (10/min)");touch(kHidden);return;}
         plog(why,(int)holds);
-        plog("  action event",(int)kEvOpenApp);
+        plog("  opening phone page",0);
         plog("  ms since the last focus change",(int)(tm-lastFocusMs>100000?100000:tm-lastFocusMs));
+        if(!decoded()){
+            if(!preview.focused){
+                preview.requested=tm;
+                app->triggerEvent(kEvConnect);
+            }
+            return;
+        }
         app->triggerEvent(kEvOpenApp);
         verify();
     }
@@ -1121,6 +1157,16 @@ public:
     }
     // the menu pages' models: each only when it changed
     void showModels(bool force) {
+        // The CDS update can arrive after focus. Refresh even unchanged choices
+        // and hidden sublists, which may be reused without a new focus event.
+        if(menuRu!=g_menuRu){
+            menuRu=g_menuRu;
+            for(int c=0;c<kChoiceCount;++c)shownChoice[c]=shownRow[c]=-1;
+            shownOverlayRow=shownForwards=-1;
+            if(!force && (menuMask&16))aboutModels();
+            if(!force && (menuMask&64))loggingModels();
+            force=true;
+        }
         if(force){
             shownListenText=0;shownListen=shownListenEnabled=-1;
             for(int i=0;i<kBoxCount;++i)shownBox[i]=-1;
@@ -1185,13 +1231,39 @@ public:
         if(menuMask&kForgetPageBit)usbRows(true,force);
         if(menuMask&kBtPageBit)btRows(force);
     }
-    // a row with a value: its list of one row, the name and what is chosen, as two plain columns
+    // Native list cells carry UTF-16 text, not TextDB IDs. Translate labels only,
+    // never user device names, stored settings or the web protocol.
+    void updateLabel(unsigned model,const char* utf8) {
+        unsigned short w[160];
+        const bmw::BasicString<unsigned short> text(devices::utf16(utf8,w,160));
+        app->updateModel(model,text);
+    }
+    const char* menuCaption(const char* label) const {
+        if(!menuRu){
+            // Short forms for the two-column native list only.
+            if(!strcmp(label,"Bring session to front"))return "Auto-open";
+            if(!strcmp(label,"Suggested Appearance"))return "Appearance";
+            if(!strcmp(label,"Show volume changes"))return "Volume display";
+            if(!strcmp(label,"Keep phone connected"))return "Keep Bluetooth";
+            if(!strcmp(label,kOverlayRowName))return "Overlay info";
+            if(!strcmp(label,"BMW app should"))return "BMW app";
+            return label;
+        }
+        static const struct { const char* en; const char* ru; } captions[]={
+#include "ru_menu.inc"
+        };
+        for(unsigned i=0;i<sizeof(captions)/sizeof(captions[0]);++i)
+            if(!strcmp(captions[i].en,label))return captions[i].ru;
+        return label;
+    }
+    // Connections shows titles like the USB and wireless buttons. The selected
+    // mode is marked in the choice list, not repeated in the parent menu.
     void rowTable(const char* name,const char* value,unsigned model) {
-        bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[2];
-        const unsigned row=0;
-        m[0][row].obj=textCell(name);
-        m[1][row].obj=textCell(value);
-        bmw::DataTableBase t(m,2);
+        const unsigned columns=(model==4001 || model==4121)?1:2;
+        bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[columns];
+        m[0][0].obj=textCell(menuCaption(name));
+        if(columns==2)m[1][0].obj=textCell(menuCaption(value));
+        bmw::DataTableBase t(m,columns);
         app->updateModel(model,t);
     }
     // page 74's first row, drawn as those
@@ -1202,7 +1274,8 @@ public:
         shownOverlayRow=v;
         rowTable(kOverlayRowName,ch.shown[v],kOverlayRow+1);
     }
-    // "Forward buttons": per row its tick, its name and what it does
+    // Choice uses the native listc2type2d row. Independent toggles use the
+    // checkbox pictures and mutually exclusive choices use the selection mark.
     void forwardRows() {
         int now=0;
         for(int r=0;r<kForwardCount;++r)if(forwardTicked(r))now|=1<<r;
@@ -1210,23 +1283,24 @@ public:
         shownForwards=now;
         bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[3];
         for(unsigned r=0;r<(unsigned)kForwardCount;++r){
-            m[0][r].obj=new PictureCell(now>>r&1?g_tickOn:g_tickOff);
-            m[1][r].obj=textCell(kForwards[r].title);
-            m[2][r].obj=textCell(kForwards[r].about);
+            const ruchoices::Row& row=ruchoices::forward(r,menuRu);
+            m[0][r].obj=new PictureCell((now>>r&1)?g_tickOn:g_tickOff);
+            m[1][r].obj=textCell(row.title);
+            m[2][r].obj=textCell(row.detail);
         }
         bmw::DataTableBase t(m,3);
         app->updateModel(kForwardListModel,t);
     }
-    // a selection page's list: per option the check mark (at the chosen one), its name and what it does (a row of two
-    // lines with our rule "Choice")
     void choiceTable(const Choice& ch,int v) {
-        bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[3];
+        // The Bluetooth list uses the native single-line widget with a selection mark.
+        const unsigned columns=ch.about?3:2;
+        bmw::Map<unsigned,bmw::Variant>* m=new bmw::Map<unsigned,bmw::Variant>[columns];
         for(unsigned r=0;r<(unsigned)ch.n;++r){
             m[0][r].obj=new PictureCell((int)r==v?g_markOn:g_markOff);
-            m[1][r].obj=textCell(ch.titles[r]);
-            m[2][r].obj=textCell(ch.about[r]);
+            m[1][r].obj=textCell(menuCaption(ch.shown[r]));
+            if(columns==3)m[2][r].obj=textCell(ruchoices::detail(ch,r,menuRu));
         }
-        bmw::DataTableBase t(m,3);
+        bmw::DataTableBase t(m,columns);
         app->updateModel(choiceListModel(ch),t);
     }
     // a device list: per row the tick (iDrive's checkbox picture) and the device
@@ -1259,7 +1333,7 @@ public:
         const int n=devices::usbList(u,devices::kMaxUsb);
         unsigned h=2166136261u+(unsigned)n;
         for(int i=0;i<n;++i){
-            devices::usbLabel(u[i],text[i],sizeof(text[i]));
+            devices::usbLabel(u[i],text[i],sizeof(text[i]),menuRu);
             on[i]=forget?u[i].forget:u[i].on;
             h=rowSum(h,text[i],on[i]);
         }
@@ -1304,13 +1378,13 @@ public:
         pkgPath(kDrKept,path,sizeof(path));
         smallText(path,kept,sizeof(kept));
         const double keptAt=stat(path,&st)==0?(double)st.st_mtime:0;
-        const int reset=drpage::lines(ram,kept,keptAt,live,line)?1:0;
+        const int reset=drpage::lines(ram,kept,keptAt,live,line,menuRu)?1:0;
         static bmw::Parcel* yes=new bmw::Parcel(true);
         static bmw::Parcel* no=new bmw::Parcel(false);
         force=force||shownDrReset<0;
         for(int i=0;i<drpage::kLines;++i){
             if(!force&&!strcmp(line[i],shownDr[i]))continue;
-            app->updateModel(kDrModel+i,line[i]);
+            updateLabel(kDrModel+i,line[i]);
             if(force||!line[i][0]!=!shownDr[i][0])app->setProperty(kDrLine+i,kPropVisible,line[i][0]?*yes:*no);
             strcpy(shownDr[i],line[i]);
             if(line[i][0])plog(line[i],live?1:0);
@@ -1318,42 +1392,82 @@ public:
         if(force||reset!=shownDrReset)app->setProperty(kDrButton,kPropEnabled,reset?*yes:*no);
         shownDrReset=reset;
     }
-    // the hold state's view at its focus: full screen, with or without a session (user 2026-12-04: the page without a
-    // session looked different in normal view; one look for every status). The hidden flag is cleared either way
-    // (holdFocus), so nbt_knob handles MENU / BACK as on the picture (full screen keeps them from iDrive: KeyWatch's
-    // normal view and the key sent again; a short BACK without a session goes to iDrive that way too, nbt_knob).
+    // TerminalUI owns MENU/BACK only while projecting the phone.
     void holdView(const char* why) {
         static bmw::Parcel* on=new bmw::Parcel(true);
         app->setProperty(kHoldState,kTuiFullscreenProperty,*on);
         plog(why,running?1:0);
     }
-    static bool pictureUp() {   // the session's first picture has come: its stage is "ready"
+    // A previous "ready" can outlive the stream. The decoder marks startup,
+    // a stale picture and EOF until this session has a decoded frame.
+    static bool pictureUp() {
         char b[8]={0};
         const int fd=open(kStepFile,O_RDONLY);
         if(fd<0)return false;
         const int n=read(fd,b,sizeof(b)-1);close(fd);
         return n>=5&&!strncmp(b,"ready",5);
     }
-    // the hold page's lines and sides, off while a session shows its picture (pdc_state.hpp, holdLinesOff): the status line, "Press OPTION for
-    // Settings." and "Hold BACK to go to previous screen in iDrive."; the stage's label is left to showStep
-    void holdLines(bool session) {
-        if(!app||stopping||holdLinesOff(session,lastFocusMs!=0,session&&pictureUp())==linesOff)return;
-        linesOff=!linesOff;
+    static bool decoded() {
+        return pictureUp()&&access(kNoPicture,F_OK)!=0;
+    }
+    void visible(unsigned id,bool on) {
         static bmw::Parcel* yes=new bmw::Parcel(true);
         static bmw::Parcel* no=new bmw::Parcel(false);
-        static const unsigned lines[]={kStatusLabel,848,849,987,989,5100,5101};
-        for(unsigned i=0;i<sizeof(lines)/sizeof(lines[0]);++i)
-            app->setProperty(lines[i],kPropVisible,linesOff||(lines[i]==kStatusLabel&&shownStepping==1)?*no:*yes);
-        if(g_seeThrough)app->setProperty(kHoldState,kTuiSeeThrough,linesOff&&decoderMode()?*yes:*no);
-        plog(linesOff?"hold page: its lines off (the picture is up)":"hold page: its lines back (no picture)",0);
+        app->setProperty(id,kPropVisible,on?*yes:*no);
+    }
+    // Direct entry and a dropped stream share the same recovery path.
+    // Keep an emergency label if iDrive ignores the navigation event.
+    void waitInstead(unsigned /*text*/,bool runningNow) {
+        if(!holdFocused()||preview.focused||g_keyOff||g_pdcActive||g_gear==kGearReverse||
+           g_appOver==1||access(kLeave,F_OK)==0)return;
+        if(runningNow&&decoded()){
+            if(waitSince){
+                visible(kFallbackLabel,false);
+                // No new focus callback: undo the hide before receivers stop
+                // preparing frames. The guards above still give cameras and leave keys priority.
+                unlink(kHidden);
+                waitSince=preview.requested=0;
+                unlink(kConnecting);
+                projectionLayer();
+                holdView("CarPlay connection: picture restored before transition");
+            }
+            return;
+        }
+        if(waitSince){
+            // Retry once, only while this same projection still owns the focus.
+            if(preview.requested==waitSince && now_ms()-waitSince>=1000){
+                preview.requested=now_ms();
+                plog("CarPlay connection: retry native page",0);
+                app->triggerEvent(kEvConnect);
+            }
+            return;
+        }
+        waitSince=now_ms();
+        // Release the TerminalUI panel before requesting native navigation.
+        // The decoder may resume in the background while the HMI changes pages.
+        static bmw::Parcel* off=new bmw::Parcel(false);
+        touch(kHidden);
+        touch(kConnecting);
+        app->setProperty(kHoldState,kTuiFullscreenProperty,*off);
+        visible(kFallbackLabel,true);
+        showUntilMs=showRetryAtMs=0;
+        preview.requested=waitSince;
+        plog("CarPlay connection: return to native page",0);
+        app->triggerEvent(kEvConnect);
     }
     // Our page on the screen without the focus: iDrive's popup over it (drive mode, Check Control), or iDrive changing
     // pages. As BMW has it with its own video, which is always behind iDrive's window: nbt_decoder puts the picture
     // behind it for that time, seen through the page (kTuiSeeThrough), and iDrive draws its popup or its next page over it
     // (car 2026-12-22, before: the picture off for the 8 s of a Comfort / Sport popup, an empty page under it).
+    void projectionLayer() {
+        if(!g_seeThrough)return;
+        static bmw::Parcel* yes=new bmw::Parcel(true);
+        static bmw::Parcel* no=new bmw::Parcel(false);
+        app->setProperty(kHoldState,kTuiSeeThrough,decoded()&&decoderMode()?*yes:*no);
+    }
     void behind(bool on) {
         behindOffMs=0;
-        if(on&&g_seeThrough&&linesOff&&decoderMode()){touch(kBehind);touch(kHidden);return;}   // kHidden: the controller is iDrive's now
+        if(on&&g_seeThrough&&!preview.focused&&decoderMode()){touch(kBehind);touch(kHidden);return;}   // kHidden: the controller is iDrive's now
         behindArrival=false;
         if(access(kBehind,F_OK)==0){
             if(!holdFocused())touch(kHidden);   // first: not in front for a moment
@@ -1366,19 +1480,15 @@ public:
     void run() {
         if(stopping||!app){polling=false;return;}
         if(!holdFocused()&&!menuMask){polling=false;return;}
-        unsigned text=readStatus(&running);
-        if(text!=shownText){
-            bmw::TextID th(holdText(text));app->updateModel(kHoldStatusModel,th);
-            shownText=text;
-        }
-        showStep(text);
+        readStatus(&running);
         if(menuMask)showModels(false);
         app->post(this,500);
     }
     void startPolling(unsigned delay) { if(!polling&&!stopping){polling=true;app->post(this,delay);} }
-    // page 13's session stage (kStepFile) on two lines in place of the status line, or the status line and an empty one
+    // Known captions use TextDB. Preserve a two-line fallback for new service versions.
     void showStep(unsigned text) {
         char step[160],line1[96],line2[96];
+        bool ready=false;
         step[0]=0;
         if(text==kTxtRunning||text==kTxtStarting){
             int fd=open(kStepFile,O_RDONLY);
@@ -1386,16 +1496,41 @@ public:
                 ssize_t n=read(fd,step,sizeof(step)-1);close(fd);
                 step[n>0?n:0]=0;
                 for(char* c=step;*c;++c)if(*c=='\n'||*c=='\r'){*c=0;break;}
-                if(!strcmp(step,"ready"))step[0]=0;
+                if(!strcmp(step,"ready")){ready=access(kNoPicture,F_OK)!=0;step[0]=0;}
             }
+        }
+        static const struct { unsigned id; const char* raw; } stages[]={
+#define STEP(id,raw,en,ru) {id,raw},
+#include "connection_steps.inc"
+#undef STEP
+        };
+        unsigned caption=text;
+        if(ready)caption=g_phoneKind==2?8124:kTxtRunning;
+        else if(text==kTxtRunning || text==kTxtStarting || text==kTxtNoPhone)
+            caption=g_phoneKind==2 && (text==kTxtNoPhone || (text==kTxtRunning && !step[0])) ? kDisconnected : kWaiting;
+        for(unsigned i=0;step[0]&&i<sizeof(stages)/sizeof(stages[0]);++i){
+            const char* raw=stages[i].raw;
+            const size_t len=strlen(raw);
+            if(raw[len-1]=='*' ? !strncmp(step,raw,len-1) : !strcmp(step,raw)){
+                caption=stages[i].id;
+                step[0]=0;
+                break;
+            }
+        }
+        // Keep property 8 off for every caption. Its spinner adds a 40 px
+        // inset to the focused row, shifting it away from Settings.
+        if(caption!=shownText){
+            bmw::TextID th(caption);
+            app->updateModel(kHoldStatusModel,th);
+            shownText=caption;
         }
         if(!strcmp(step,shownStep)&&shownStepping==(step[0]!=0))return;
         snprintf(shownStep,sizeof(shownStep),"%s",step);
         static bmw::Parcel* yes=new bmw::Parcel(true);
         static bmw::Parcel* no=new bmw::Parcel(false);
         if(!step[0]){
-            if(shownStepping!=0){app->setProperty(kStepLabel,kPropVisible,*no);app->setProperty(kStatusLabel,kPropVisible,linesOff?*no:*yes);}
-            app->updateModel(kStepModel2,"");
+            if(shownStepping!=0){app->setProperty(kStepLabel,kPropVisible,*no);app->setProperty(kStatusLabel,kPropVisible,*yes);}
+            app->setProperty(kStepSecond,kPropVisible,*no);
             shownStepping=0;
             return;
         }
@@ -1406,12 +1541,13 @@ public:
             while(cut>0&&step[cut]!=' ')--cut;
             if(cut==0)cut=kStepWidth;
         }
-        snprintf(line1,sizeof(line1),"%*s%.*s",(int)kHoldPad,"",(int)cut,step);
+        snprintf(line1,sizeof(line1),"%.*s",(int)cut,step);
         const char* rest=step+cut;
         while(*rest==' ')++rest;
-        snprintf(line2,sizeof(line2),"%*s%.*s",*rest?(int)kHoldPad:0,"",(int)kStepWidth,rest);
+        snprintf(line2,sizeof(line2),"%.*s",(int)kStepWidth,rest);
         app->updateModel(kStepModel1,line1);
-        app->updateModel(kStepModel2,line2);
+        if(*rest)app->updateModel(kStepModel2,line2);
+        app->setProperty(kStepSecond,kPropVisible,*rest?*yes:*no);
         if(shownStepping!=1){app->setProperty(kStatusLabel,kPropVisible,*no);app->setProperty(kStepLabel,kPropVisible,*yes);}
         shownStepping=1;
         plog(step,0);
@@ -1447,13 +1583,13 @@ public:
     }
     // "Slot A: <version> (in use)", "Slot B: <version>" / "Slot B: empty" / "Slot B: <version> (broken)" (a mark on the
     // slot not in use: its last start did not run 2 minutes; user 2026-12-07: the version first, the state at the
-    // end); English only (free text, not from the text database).
+    // end). Free text in the RU plugin.
     // The button and page 53's question for the slot not in use (the selected one when not loaded from a slot).
     void aboutModels() {
-        char line[96];
+        char line[144];
         for(int i=0;i<2;++i){
-            slotLine((char)('a'+i),g_slot,line,sizeof(line));
-            app->updateModel(kAboutSlotModel[i],line);
+            slotLine((char)('a'+i),g_slot,line,sizeof(line),menuRu);
+            updateLabel(kAboutSlotModel[i],line);
         }
         g_aboutSlot=slotOther(g_slot);
         bmw::TextID tb(g_aboutSlot=='a'?kTxtUseSlotA:kTxtUseSlotB);app->updateModel(kAboutButtonModel,tb);
@@ -1472,11 +1608,11 @@ public:
     }
     void loggingModels() {
         char line[4][96];
-        const bool shown=loggingLines(line);
+        const bool shown=loggingLines(line,menuRu);
         static bmw::Parcel* yes=new bmw::Parcel(true);
         static bmw::Parcel* no=new bmw::Parcel(false);
         for(int i=0;i<4;++i){
-            app->updateModel(kLogModel[i],line[i]);
+            updateLabel(kLogModel[i],line[i]);
             app->setProperty(kLogLine[i],kPropVisible,shown?*yes:*no);
         }
         plog(line[0],shown?1:0);
@@ -1775,7 +1911,7 @@ public:
             // the parking assistant still "on" although iDrive shows our page (car 2026-12-13: R, N, P and no off
             // came; the picture and the keys stayed blocked until the engine went off; 2026-12-18: BACK in R): over
             if(pdcOverOnOurFocus(g_pdcActive,now_ms()-g_pdcOnMs))pdcTakenOff();
-            if(g_sideFile&&!g_pdcActive){g_sideFile=false;pdcFile(2);}   // the side cameras are over
+            sideClosed();
             if(!g_lumActive&&access(kLastOnAa,F_OK)!=0)touch(kLastOnAa);   // fallback when LUM hook is not active
             // switched off (car 2026-12-17): ~10 s after the MENU iDrive put our page back in front by itself (twice,
             // 183.5 s and 194.4 s; no request of ours), so it stayed its last screen. Fallback when LUM hook is inactive.
@@ -1798,12 +1934,18 @@ public:
             if(access(kBehind,F_OK)==0){if(e->behindArrival)e->behind(false);else e->behindOffMs=now_ms()+1000;}
             touch(kRequest);   // the phone for us now
             if(readStatus(&e->running)==kTxtServiceDown)launchService();   // service not running: start it now
-            e->holdLines(e->running);   // before the page's first frame
-            e->holdView(e->running?"hold state: focus, full screen, picture shown":"hold state: focus, full screen, no session (status)");
+            unlink(kConnecting);
+            e->projectionLayer();
+            e->holdView("hold state: projection focus");
             e->startPolling(50);
             e->keyWatch.start();
         }
         else {
+            if(e->waitSince){
+                e->visible(kFallbackLabel,false);
+                e->waitSince=0;
+                if(!e->preview.armed)unlink(kConnecting);
+            }
             if(!e->holdFocused()){
                 if(!g_lostSinceMs)g_lostSinceMs=now_ms();
                 if(!e->menuMask)g_lumLeftMs=now_ms();
@@ -1844,7 +1986,7 @@ public:
         // car 2026-12-17: at R, how long iDrive keeps this page on the screen before its camera (the flash)
         plog(visible?"hold visible 1, level":"hold visible 0, level",(int)s->idx);
         if(e->holdFocused())return true;
-        if(visible){readStatus(&e->running);e->holdLines(e->running);}   // coming back: its focus follows up to 0.5 s later (car 2026-12-22)
+        if(visible){readStatus(&e->running);e->projectionLayer();}   // coming back: its focus follows up to 0.5 s later (car 2026-12-22)
         const bool was=access(kBehind,F_OK)==0;
         if(!callCover(e->running,false))e->behind(visible);
         if(visible&&!was&&access(kBehind,F_OK)==0)e->behindArrival=true;
@@ -1968,21 +2110,119 @@ static void oeSyncRowLabel(int kind);
 static void oeProcessLeaveBack(Entry* e);
 static void keysPoll(bool running);
 
+void PreviewPage::button(bool on) {
+    if(manual==on)return;
+    manual=on;
+    static bmw::Parcel* yes=new bmw::Parcel(true);
+    static bmw::Parcel* no=new bmw::Parcel(false);
+    e->app->setProperty(kPreviewButton,kPropVisible,on?*yes:*no);
+}
+// Selection in the source list displays a passive preview. Read the same
+// status as the focused page without arming a session or taking the keys.
+bool PreviewPage::visibility(void* self,const bmw::Parcel& p) {
+    PreviewPage* page=static_cast<PreviewPage*>(self);
+    if(!page->e||!page->e->app||page->e->stopping)return true;
+    p.readBool(page->visible);
+    if(page->visible&&!page->focused){
+        bool running=false;
+        page->e->showStep(readStatus(&running));
+    }
+    return true;
+}
+bool PreviewPage::focus(void* self,const bmw::Parcel& p) {
+    PreviewPage* page=static_cast<PreviewPage*>(self);
+    bool on=false;
+    p.readBool(on);
+    if(!page->e||!page->e->app||page->e->stopping||on==page->focused)return true;
+    Entry* e=page->e;
+    page->focused=on;
+    page->button(false);
+    plog("CarPlay preview: focus",on?1:0);
+    page->sentAt=0;
+    if(!on){
+        if(page->armed)unlink(kConnecting);
+        page->armed=false;
+        return true;
+    }
+    const long long now=now_ms();
+    const bool requested=page->requested && now-page->requested<2000;
+    page->requested=0;
+    // Like holdFocus, acknowledge a return from side view. The decoder
+    // must still wait for BMW's stream to close before preparing a frame.
+    if(g_appOver!=1&&g_gear!=kGearReverse)sideClosed();
+    // BACK can restore this page. In that case show a manual button once
+    // the picture is ready instead of sending the driver back into CarPlay.
+    page->automatic=requested || (access(kLeave,F_OK)!=0 && now-g_driverLeftMs>=500 && now-g_aaLeftMs>=500);
+    e->target.start();
+    bool running=false;
+    const unsigned text=readStatus(&running);
+    e->showStep(text);
+    if(!page->queued){
+        page->queued=true;
+        e->app->post(page,0);
+    }
+    return true;
+}
+bool PreviewPage::blocked() const {
+    return e->holdFocused()||g_keyOff||g_pdcActive||g_gear==kGearReverse||
+           g_appOver==1;
+}
+void PreviewPage::run() {
+    queued=false;
+    if(!focused||!e||!e->app||e->stopping)return;
+    bool running=false;
+    const unsigned text=readStatus(&running);
+    refresh(text,running);
+}
+void PreviewPage::refresh(unsigned text,bool running) {
+    if(visible||focused)e->showStep(text);
+    if(!focused||queued)return;
+    if(blocked()){
+        if(armed)unlink(kConnecting);
+        armed=false;
+        button(false);
+        return;
+    }
+    if(!armed){
+        armed=true;
+        if(automatic || !running || !Entry::decoded()){
+            // The decoder remains behind the native page. Let the receiver
+            // prepare an IDR without forwarding keys or overlaying the page.
+            touch(kHidden);
+            touch(kConnecting);
+            touch(kRequest);
+            if(text==kTxtServiceDown)launchService();
+        }
+    }
+    const bool ready=running && Entry::decoded();
+    if(!ready){sentAt=0;button(false);return;}
+    const long long now=now_ms();
+    if(!automatic || sentAt){
+        button(!automatic || now-sentAt>=800);
+        return;
+    }
+    if(access(kLeave,F_OK)==0 || now-e->lastHoldMs<1000)return;
+    sentAt=now;
+    e->hold("CarPlay preview: open on selection",false);
+}
+
 void TargetPoll::run() {
     if(!app||!e||e->stopping){active=false;return;}
+
     oeDeferredTick();   // deferred OE hold-state registration & text-id row label once integration finishes
     oeProcessLeaveBack(e);
     nightPoll();
     bool running=false;
-    readStatus(&running);
+    const unsigned text=readStatus(&running);
+    e->preview.refresh(text,running);
+    e->waitInstead(text,running);
     keysPoll(running);
-    e->holdLines(running);
+
     if(e->behindOffMs&&now_ms()>=e->behindOffMs)e->behind(false);   // the driver's own way out (Checker), or our page has the focus again
     oeSyncRowLabel(g_phoneKind);
     {
         const unsigned title=g_phoneKind==2?kTxtTitleCarPlay:g_phoneKind==1?kTxtTitleAndroid:kTxtTitleAny;
         if(title!=e->shownTitle){
-            if(!e->shownTitle&&g_side[0])for(unsigned i=0;i<2;++i){const bmw::ImageID side={g_side[i],0x57};e->app->updateModel(6100+i,side);}
             bmw::TextID tt(title);app->updateModel(kTitleModel,tt);e->shownTitle=title;
         }
     }
@@ -2184,6 +2424,7 @@ void TargetPoll::run() {
             g_oeMacroSavedHold=kParkAsked;
             plog("show request (session start): the parking display is open, our page comes when it closes",0);
         }
+        else if(e->preview.focused)plog("show request: native connection page owns the transition",0);
         else if(e->holdFocused()){
             if(!g_pdcActive&&unlink(kHidden)==0)plog("show request: page still focused, picture shown again",0);
             else plog("show request: already on screen",0);
@@ -2201,7 +2442,7 @@ void TargetPoll::run() {
         // the driver left Android Auto with an iDrive key in between (car 2026-11-18: RADIO right after NAV was pulled
         // back): no retry, no follow-up
         if(access(kLeave,F_OK)==0){e->showUntilMs=0;plog("show request retry dropped: Android Auto left",0);}
-        else if((running||anyway)&&!e->holdFocused())
+        else if((running||anyway)&&!e->holdFocused()&&!e->preview.focused)
             e->showHold("show request not taken -> action event once more",false);
     }
     app->post(this,250);   // 250 ms: show requests (NAV key, parking assistant) take effect quickly
@@ -2234,6 +2475,7 @@ void Checker::run() {
         e->showUntilMs=0;e->showRetryAtMs=0;
         return;
     }
+    if(e->preview.focused)return;
     if(e->running&&now_ms()<e->showUntilMs){
         const long long wait=1000-(now_ms()-e->lastHoldMs);       // hold() sends at most one event per second
         if(wait>0){e->check((unsigned)wait+50);plog("check: focus taken after a show request, hold in ms",(int)wait);return;}
@@ -2801,6 +3043,7 @@ static int g_oeCmdId=-1;
 static int g_oeSelStateId=-1;   // Multimedia source list's StateId (oeResolveSelectionStateId), -1: unknown -> BACK
 
 static unsigned long g_oeSelObj=0,g_oeSvcObj=0,g_oeModelQ=0,g_oeAppMgrObj=0;
+static unsigned long g_oePreviewHmiId=0;    // plain list preview, never used for PDC or show requests
 static unsigned long g_oeHoldHmiId=0;       // global HmiId for our hold state 13 (e.g., 70001)
 static unsigned long g_oeTitleHandles[3]={0,0,0}; // SHmiResourceHandle for Any(1), Android(58), Apple CarPlay(57)
 static bool g_oeHooked=false;
@@ -3043,6 +3286,8 @@ static void oeResolvePluginIdsLocked(){
                     const unsigned long root=*(volatile unsigned int*)(remIds+(unsigned long)g_oeStateMapOff);
                     const unsigned long hmiId=oeBstLookup(maps,nmaps,root,kHoldState);
                     if(hmiId){
+                        g_oePreviewHmiId=oeBstLookup(maps,nmaps,root,kPreviewState);
+                        plog("CarPlay preview: Multimedia state",(int)g_oePreviewHmiId);
                         g_oeHoldHmiId=hmiId;
                         char msg[160];
                         snprintf(msg,sizeof msg,"oe plugin: app='%s' hold state %u -> HmiId %lu",appName,kHoldState,hmiId);
@@ -3082,7 +3327,8 @@ static void oeResolvePluginIdsLocked(){
 // Change the OE row's title cell in Multimedia's table model Q using CHmiGfxVariant + setValue to point at our
 // plugin's SHmiResourceHandle for Any ("CarPlay / Android Auto"), Android Auto, or Apple CarPlay.
 static void oeApplyRowLabelLocked(int kind){
-    const int k=(kind==1||kind==2)?kind:0;
+    const int command=g_oeCmdId;
+    const int k=(kind>=1&&kind<=2)?kind:0;
     const volatile int applied=g_oeTitleHandles[k]?k:0;
     const unsigned long want=g_oeTitleHandles[applied];
     if(applied==g_oeAppliedTitleKind||!g_oeModelQ||!g_oeSetVal||!want||g_oeCmdId<0)return;
@@ -3090,7 +3336,7 @@ static void oeApplyRowLabelLocked(int kind){
     if(sigsetjmp(g_oeJump,1)==0){
         const unsigned long qVt=*(volatile unsigned int*)g_oeModelQ;
         // Q->vt[8] (+32) = getIndexForCommandID(Q, cmdId); Q->vt[17] (+68) = getColCount(Q); Q->vt[3] (+12) = getValue
-        const int idx=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+32)))(g_oeModelQ,g_oeCmdId);
+        const int idx=((int(*)(unsigned long,int))(*(unsigned int*)(qVt+32)))(g_oeModelQ,command);
         if(idx>=0){
             const unsigned cols=((unsigned(*)(unsigned long))(*(unsigned int*)(qVt+68)))(g_oeModelQ);
             for(unsigned c=0;c<cols&&c<16;++c){
@@ -3119,17 +3365,23 @@ static void oeApplyRowLabelLocked(int kind){
     sigaction(SIGSEGV,&old,NULL);
 }
 
+// Only the list registration uses the preview. If an older package lacks
+// state 9071, retain its working row. Called under g_oeMu.
+static unsigned long oeRowTargetLocked(){
+    return g_oePreviewHmiId ? g_oePreviewHmiId : g_oeHoldHmiId;
+}
 // Deferred registration + row label update (runs once integration has assigned our hold state's global HmiId).
 static void oeEnsureDeferredLocked(){
     if(!g_oeHooked)return;
     oeResolvePluginIdsLocked();
     if(!g_oeRegistered&&g_oeHoldHmiId&&g_oeSelObj&&g_oeAdd&&g_oeCmdId>=0){
-        ((void(*)(unsigned long,int,unsigned long,int))g_oeAdd)(g_oeSelObj+(unsigned long)g_oeSelBase,g_oeCmdId,g_oeHoldHmiId,0);
+        const unsigned long rowId=oeRowTargetLocked();
+        ((void(*)(unsigned long,int,unsigned long,int))g_oeAdd)(g_oeSelObj+(unsigned long)g_oeSelBase,g_oeCmdId,rowId,0);
         if(g_oeModelQ&&g_oeRowVisCmd)
             ((void(*)(unsigned long,int,int))g_oeRowVisCmd)(g_oeModelQ,g_oeCmdId,1);
         g_oeRegistered=true;
         char msg[160];
-        snprintf(msg,sizeof msg,"oe register: addMainTableState(cmd=%d, HmiId=%lu) + row visible",g_oeCmdId,g_oeHoldHmiId);
+        snprintf(msg,sizeof msg,"oe register: addMainTableState(cmd=%d, HmiId=%lu) + row visible",g_oeCmdId,rowId);
         plog(msg,0);
     }
     const int kind=(g_phoneKind==1||g_phoneKind==2)?g_phoneKind:0;
@@ -3155,7 +3407,7 @@ static void oeProcessLeaveBack(Entry* e){
 // Sync Multimedia's table model Q checkmark on HmiMain3D's own tHMI_Main thread whenever CDevConnectionMaster
 // notifies CMultimediaActivitySelection (IDevConnectionMasterListener::onAudioSourceConnected / Disconnected).
 // - HmiMain3D's own updateSelectionMark() skips Q->setRowSelected() whenever Multimedia's lastMainState is a media
-//   source (e.g. Music collection), relying on mainStateChanged() which never sees our app 16 (CarSharing) hold page.
+//   source (e.g. Music collection), relying on mainStateChanged(). The projection page and the registered source row have different IDs.
 // - Running on tHMI_Main on actual audio-source changes has zero polling lag, never races with mainStateChanged() when
 //   clicking Music collection before MOST leaves F3, ticks CarPlay/AA (cmdId 4) only while F3 is active, and always
 //   re-ticks Music collection / CD/DVD / External devices when audio switches back to them (so BACK shows them ticked).
@@ -3316,6 +3568,9 @@ static void oeHookActivateMacroApplication(void* self,int macroApp,bool open){
                  macroApp,curApp,returnToHold?1:0,fromWeb?1:0);
         plog(msg,0);
     }
+    // Side view can also open over the connection page, without a saved
+    // hold state. Its close need not cause another focus event.
+    if(macroApp==g_oeMacroApps[1]&&!returnToHold)sideClosed();
     if(returnToHold||fromWeb){
         g_pdcActive=false;
         g_pdcFromAa=false;
@@ -3347,6 +3602,53 @@ static void oeHookActivateMacroApplication(void* self,int macroApp,bool open){
         ((void(*)(void*,int,bool))g_oeOrigActivateMacroApp)(self,macroApp,open);
 }
 
+static void oeNavigate(void* self,long ctxOff,unsigned long holdId,int requestFocus,int forceStateChange){
+    // Navigate via IHmiStateManager, identical to CEntertainmentOEServiceAbstract::requestBestState:
+    //   sm = (self + ctxOff)->vt[4](10);
+    //   force ? sm->vt[13](holdId) : sm->vt[11](holdId, requestFocus);
+    if(self&&ctxOff>=0){
+        const unsigned long ctx=(unsigned long)self+(unsigned long)ctxOff;
+        const unsigned long ctxVt=*(unsigned int*)ctx;
+        void* const sm=((void*(*)(unsigned long,int))(*(unsigned int*)(ctxVt+16)))(ctx,10);
+        if(sm){
+            const unsigned long smVt=*(unsigned int*)sm;
+            if(forceStateChange)
+                ((void(*)(void*,unsigned long))(*(unsigned int*)(smVt+52)))(sm,holdId);
+            else
+                ((void(*)(void*,unsigned long,int))(*(unsigned int*)(smVt+44)))(sm,holdId,requestFocus?1:0);
+        }
+    }
+}
+// Keep parking, redirect and call returns on the projection page. A normal
+// row selection without video opens the connection page directly.
+static unsigned long oeEntryTarget(unsigned long holdId,unsigned long rowId=0){
+    if(!holdId||entry.holdFocused())return holdId;
+    const long long now=now_ms();
+    if(g_pdcActive||g_oeMacroSavedHold||g_pdcReturnUntil>now||g_cs.on||g_callUp||
+       g_appOver==1||access(kShowRequest,F_OK)==0||now<entry.showUntilMs)
+        return holdId;
+    struct stat st;
+    if(stat(kRedirect,&st)==0&&time(0)-st.st_mtime<=3)return holdId;
+
+    const unsigned long phonePage=rowId && rowId!=holdId && !entry.decoded()?rowId:holdId;
+    if(flagSet(kFlagMediaListOff))return phonePage;
+    if(g_oeSelStateId<=0){
+        plog("oe list: no verified Multimedia state, keeping normal entry",0);
+        return phonePage;
+    }
+    const int home=multimedia::context();
+    // Before the knob has obtained its first screen notification, use the
+    // same active-application getter as the parking return handler.
+    int app=-1;
+    if(home<0&&g_oeAppMgrHooked&&g_oeAppMgrObj&&g_oeOrigGetActiveApp)
+        app=((int(*)(void*))g_oeOrigGetActiveApp)((void*)g_oeAppMgrObj);
+    const bool list=home==1||(home<0&&(app==0||app==14));
+    char msg[128];
+    snprintf(msg,sizeof msg,"oe list: home=%d app=%d audio=F%d -> %s",home,app,
+             g_oeAudioF6==1?6:3,list?"Multimedia":"CarPlay / Android Auto");
+    plog(msg,list?g_oeSelStateId:(int)phonePage);
+    return list?(unsigned long)g_oeSelStateId:phonePage;
+}
 static void oeHookRequestBestState(void* self,unsigned /*userParam*/,int requestFocus,int forceStateChange){
     // Pressing MEDIA while already on our hold page (CarPlay / AA) invokes requestBestState(..., force=1) because
     // HmiMain3D sees f3 as the active audio source. Re-opening holdId would leave us on the TerminalUI screen while
@@ -3399,6 +3701,7 @@ static void oeHookRequestBestState(void* self,unsigned /*userParam*/,int request
     pthread_mutex_lock(&g_oeMu);
     oeEnsureDeferredLocked();
     const unsigned long holdId=g_oeHoldHmiId;
+    const unsigned long rowId=oeRowTargetLocked();
     const unsigned long selObj=g_oeSelObj;
     const unsigned long addFn=g_oeAdd;
     const long selBase=g_oeSelBase;
@@ -3406,28 +3709,16 @@ static void oeHookRequestBestState(void* self,unsigned /*userParam*/,int request
     const int cmdId=g_oeCmdId;
     pthread_mutex_unlock(&g_oeMu);
 
+    const unsigned long requested=oeEntryTarget(holdId,rowId);
+    const unsigned long target=(!requestFocus&&!forceStateChange&&requested==holdId)?rowId:requested;
     char msg[160];
     snprintf(msg,sizeof msg,"oe hook: requestBestState(focus=%d, force=%d) -> HmiId %lu",
-             requestFocus?1:0,forceStateChange?1:0,holdId);
+             requestFocus?1:0,forceStateChange?1:0,target);
     plog(msg,0);
     if(!holdId)return;
     if(selObj&&addFn&&selBase>=0&&cmdId>=0)
-        ((void(*)(unsigned long,int,unsigned long,int))addFn)(selObj+(unsigned long)selBase,cmdId,holdId,0);
-    // Navigate via IHmiStateManager, identical to CEntertainmentOEServiceAbstract::requestBestState:
-    //   sm = (self + ctxOff)->vt[4](10);
-    //   force ? sm->vt[13](holdId) : sm->vt[11](holdId, requestFocus);
-    if(self&&ctxOff>=0){
-        const unsigned long ctx=(unsigned long)self+(unsigned long)ctxOff;
-        const unsigned long ctxVt=*(unsigned int*)ctx;
-        void* const sm=((void*(*)(unsigned long,int))(*(unsigned int*)(ctxVt+16)))(ctx,10);
-        if(sm){
-            const unsigned long smVt=*(unsigned int*)sm;
-            if(forceStateChange)
-                ((void(*)(void*,unsigned long))(*(unsigned int*)(smVt+52)))(sm,holdId);
-            else
-                ((void(*)(void*,unsigned long,int))(*(unsigned int*)(smVt+44)))(sm,holdId,requestFocus?1:0);
-        }
-    }
+        ((void(*)(unsigned long,int,unsigned long,int))addFn)(selObj+(unsigned long)selBase,cmdId,rowId,0);
+    oeNavigate(self,ctxOff,target,requestFocus,forceStateChange);
 }
 static void oeHookRequestBestStateBsp(void* selfBsp,unsigned userParam,int requestFocus,int forceStateChange){
     oeHookRequestBestState((char*)selfBsp-g_oeSvcBspOff,userParam,requestFocus,forceStateChange);
@@ -3436,8 +3727,9 @@ static unsigned long oeHookGetBestState(void* selfBsp,unsigned userParam,int ign
     pthread_mutex_lock(&g_oeMu);
     oeEnsureDeferredLocked();
     const unsigned long holdId=g_oeHoldHmiId;
+    const unsigned long rowId=oeRowTargetLocked();
     pthread_mutex_unlock(&g_oeMu);
-    if(holdId)return holdId;
+    if(holdId)return oeEntryTarget(holdId,rowId);
     if(g_oeOrigGetBestState)
         return ((unsigned long(*)(void*,unsigned,int,int))g_oeOrigGetBestState)(selfBsp,userParam,ignoreZone,trace);
     return 0;
@@ -3446,8 +3738,9 @@ static unsigned long oeHookGetBestStateImpl(void* self,unsigned userParam){
     pthread_mutex_lock(&g_oeMu);
     oeEnsureDeferredLocked();
     const unsigned long holdId=g_oeHoldHmiId;
+    const unsigned long rowId=oeRowTargetLocked();
     pthread_mutex_unlock(&g_oeMu);
-    if(holdId)return holdId;
+    if(holdId)return oeEntryTarget(holdId,rowId);
     if(g_oeOrigGetBestStateImpl)
         return ((unsigned long(*)(void*,unsigned))g_oeOrigGetBestStateImpl)(self,userParam);
     return 0;
@@ -3465,6 +3758,7 @@ static void oeHookSelProvChanged(void*){
     pthread_mutex_lock(&g_oeMu);
     oeEnsureDeferredLocked();
     const unsigned long holdId=g_oeHoldHmiId;
+    const unsigned long rowId=oeRowTargetLocked();
     const unsigned long selObj=g_oeSelObj;
     const unsigned long modelQ=g_oeModelQ;
     const unsigned long addFn=g_oeAdd;
@@ -3475,7 +3769,7 @@ static void oeHookSelProvChanged(void*){
 
     plog("oe hook: CMultimediaActivitySelection::onProvisioningChanged -> provisioned branch",0);
     if(selObj&&addFn&&selBase>=0&&cmdId>=0&&holdId)
-        ((void(*)(unsigned long,int,unsigned long,int))addFn)(selObj+(unsigned long)selBase,cmdId,holdId,0);
+        ((void(*)(unsigned long,int,unsigned long,int))addFn)(selObj+(unsigned long)selBase,cmdId,rowId,0);
     if(modelQ&&visCmd&&cmdId>=0)
         ((void(*)(unsigned long,int,int))visCmd)(modelQ,cmdId,1);
 }
@@ -4398,6 +4692,15 @@ static bmw::IPluginApp* createImpl(bmw::IDispatcher& d,const char* name,const bm
     entry.focusMask=entry.visibleMask=0;
     entry.backAdvanced.app=app;entry.backAbout.app=app;entry.backDr.app=app;
     entry.target.app=app;entry.target.e=&entry;entry.target.active=false;
+    entry.preview.e=&entry;
+    entry.preview.focused=entry.preview.visible=entry.preview.queued=entry.preview.manual=entry.preview.armed=entry.preview.automatic=false;
+    entry.preview.requested=entry.preview.sentAt=entry.waitSince=0;
+    entry.shownText=0;entry.shownStepping=-1;
+    unlink(kConnecting);
+    bmw::ActionDelegate onPreview={&entry.preview,&PreviewPage::focus};
+    bmw::ActionDelegate onPreviewVisible={&entry.preview,&PreviewPage::visibility};
+    app->addHandler(kPreviewState,kFocus,onPreview);
+    app->addHandler(kPreviewState,kVisible,onPreviewVisible);
     bmw::ActionDelegate onSettings={&entry,&Entry::settingsFocus};
     bmw::ActionDelegate onSystem={&entry,&Entry::systemFocus};
     bmw::ActionDelegate onReset={&entry,&Entry::resetFocus};
@@ -4418,6 +4721,7 @@ static bmw::IPluginApp* createImpl(bmw::IDispatcher& d,const char* name,const bm
     app->addHandler(kListenAction,onListen);
     bmw::ActionDelegate onOpenApp={&entry,&Entry::openAppAction};
     app->addHandler(kOpenAppAction,onOpenApp);
+    app->addHandler(9075,onOpenApp);
     bmw::ActionDelegate onTui={&entry,&Entry::tuiAction};
     app->addHandler(kTuiAction,onTui);
     app->addHandler(kResetYes,onYes);
@@ -4500,6 +4804,7 @@ static bmw::IPluginApp* createImpl(bmw::IDispatcher& d,const char* name,const bm
     app->post(&g_oeStart,200);   // run OE takeover off the plugin-load thread so HmiMain3D & boot.sh start without delay
     g_lumStart.app=app;g_lumStart.tries=0;app->post(&g_lumStart,1500);
     entry.target.active=true;app->post(&entry.target,5000);   // show requests (Start at boot) before the page is opened
+    g_menuRu=false;
     g_cds.registered=false;g_cds.app=app;app->post(&g_cds,3000);
     {
         pthread_attr_t at; pthread_t th;
@@ -4524,6 +4829,7 @@ void destroy(bmw::IPluginApp* p) {
     keysSwap(false);
     g_keysSlot=-1;
     pthread_mutex_unlock(&g_keysMu);
+    unlink(kConnecting);
     oeRestoreVtables();
     touch(kHidden);
     touch(kHmiDown);

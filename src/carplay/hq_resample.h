@@ -253,7 +253,11 @@ typedef float hqrs_v4 __attribute__((vector_size(16)));
  * gcc's float to int on the x87 unit switches its control word twice per value (fldcw), slow on the Atom. Its own
  * function: only this has SSE code (gcc's target attribute, SSE math in it as well; it aligns its stack, as QNX's
  * 4-byte stack might not be). */
+#if defined(__clang__)
+__attribute__((target("sse"), HQRS_ALIGN_STACK noinline, unused))
+#else
 __attribute__((target("sse,fpmath=sse"), HQRS_ALIGN_STACK noinline, unused))
+#endif
 static void hqrs_dot_sse(const float* x, const float* c, unsigned taps, float* f, int* o)
 {
     hqrs_v4 s0 = {0.0f, 0.0f, 0.0f, 0.0f}, s1 = s0;
@@ -264,8 +268,13 @@ static void hqrs_dot_sse(const float* x, const float* c, unsigned taps, float* f
     unsigned k;
     for (k = 0; k < taps; k += 4) {
         const hqrs_v4 cv = *(const hqrs_v4*)(c + k);
+#if defined(__clang__)
+        s0 += *(const hqrs_v4*)(x + 2 * k) * __builtin_shufflevector(cv, cv, 0, 0, 1, 1);
+        s1 += *(const hqrs_v4*)(x + 2 * k + 4) * __builtin_shufflevector(cv, cv, 2, 2, 3, 3);
+#else
         s0 += *(const hqrs_v4*)(x + 2 * k) * __builtin_ia32_unpcklps(cv, cv);
         s1 += *(const hqrs_v4*)(x + 2 * k + 4) * __builtin_ia32_unpckhps(cv, cv);
+#endif
     }
     u.v = s0 + s1;
     f[0] = u.f[0] + u.f[2];
@@ -318,8 +327,16 @@ HQRS_FN void hqrs_calc(struct hqrs* r, unsigned phase, float* l, float* rr)
         l1 += x[2 * k + 2] * c[k + 1];
         r1 += x[2 * k + 3] * c[k + 1];
     }
+#if defined(__clang__) && defined(__i386__) && !defined(__SSE_MATH__)
+    /* x87 can keep an inlined sum at 80 bits until the integer conversion.
+       Apply the same binary32 rounding as the floating output path. */
+    volatile float left = l0 + l1, right = r0 + r1;
+    *l = left;
+    *rr = right;
+#else
     *l = l0 + l1;
     *rr = r0 + r1;
+#endif
 }
 
 /* the output at `phase`, rounded to 16 bits (hqrs_calc, then hqrs_round; with SSE both in hqrs_dot_sse) */

@@ -243,23 +243,39 @@ def payload_dir():
 
 # --------------------------------------------------------------------------------------------------------------------
 # texts
-def _is_german():
-    names = [os.environ.get(k, '') for k in ('LC_ALL', 'LC_MESSAGES', 'LANG')]
-    try:
-        names.append(locale.getlocale()[0] or '')
-    except ValueError:
-        pass
+def _ui_language():
+    # iDrive uses its own TextDB. The desktop installer follows the computer.
+    if sys.platform == 'darwin':
+        import subprocess
+        import re
+        try:
+            prefs = subprocess.check_output(['/usr/bin/defaults', 'read', '-g', 'AppleLanguages'],
+                                            text=True, timeout=2, stderr=subprocess.DEVNULL)
+            first = re.search(r'[a-zA-Z]{2,3}', prefs)
+            if first:
+                return first.group().lower()
+        except (OSError, subprocess.SubprocessError):
+            pass
     if sys.platform == 'win32':
         try:
             import ctypes
-            if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff == 0x07:
-                return True
-        except Exception:
+            primary = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff
+            return {0x07: 'de', 0x19: 'ru'}.get(primary, 'en')
+        except (AttributeError, OSError):
             pass
-    return any(n.lower().startswith(('de', 'german')) for n in names)
+    for key in ('LC_ALL', 'LC_MESSAGES', 'LANG'):
+        if os.environ.get(key):
+            return os.environ[key].lower()[:2]
+    try:
+        return (locale.getlocale()[0] or 'en').lower()[:2]
+    except ValueError:
+        return 'en'
 
 
-GERMAN = _is_german()
+LANGUAGE = _ui_language()
+GERMAN = LANGUAGE == 'de'
+if LANGUAGE == 'ru':
+    APP_NAME = 'Установщик NBT CarPlay / Android Auto'
 T = {
     'host': ('IP-Adresse des NBT', 'NBT IP address'),
     'port': ('Port', 'Port'),
@@ -343,7 +359,64 @@ T = {
 }
 
 
+RU = {
+    'lost': 'NBT перестал отвечать (%s). Проверьте кабель и зажигание, затем повторите действие. Незавершённая установка не запустится.',
+    'privacy_done': 'Личные данные удалены в %d местах. Подробности в privacy.txt. Перед отправкой проверьте содержимое архива.',
+    'host': 'IP-адрес NBT',
+    'port': 'Порт',
+    'user': 'Пользователь',
+    'password': 'Пароль',
+    'install': 'Установить / обновить',
+    'uninstall': 'Удалить',
+    'logs': 'Сохранить журналы',
+    'reboot': 'Перезагрузить NBT',
+    'intro': 'Подключите компьютер к автомобилю кабелем ENET и включите зажигание. Введите IP-адрес NBT и пароль root.',
+    'confirm_uninstall': 'Удалить CarPlay и Android Auto с NBT?',
+    'confirm_reboot': 'Перезагрузить NBT?',
+    'done_install': 'Готово. Нажмите «Перезагрузить NBT» или удерживайте кнопку питания около 30 секунд. После перезагрузки удерживайте BACK, чтобы открыть CarPlay или Android Auto.',
+    'done_uninstall': 'Удаление запланировано. Оно завершится при следующем запуске iDrive.',
+    'done_uninstall_now': 'Удалено. Перезагрузите iDrive.',
+    'busy': 'Подождите…',
+    'rebooting': 'Перезагрузка NBT через nbt_reset…',
+    'reboot_no_bin': 'Утилита nbt_reset пока не установлена. Пробуем перезагрузить NBT по ENET…',
+    'gateway_searching': 'Поиск шлюза автомобиля (HSFZ)…',
+    'gateway_found': 'Найден шлюз %s',
+    'gateway_none': 'Шлюз не найден. Проверьте кабель ENET и зажигание или введите пароль SSH.',
+    'reboot_via_gateway': 'Отправляем команду перезагрузки с компьютера через шлюз %s…',
+    'rebooted': 'NBT перезагружается.',
+    'no_paramiko': 'Не найден модуль Python paramiko. Установите его командой pip install "paramiko>=3.4,<4".',
+    'error': 'Ошибка',
+    'slot': 'Слот',
+    'slot_auto': 'Неактивный (по умолчанию)',
+    'slot_target': 'Установка в слот %s (сейчас активен %s)',
+    'slot_none': 'ни один',
+    'slot_done': 'Слот %s готов. При следующем запуске NBT загрузится из него.',
+    'slot_staged_auto': 'Обновление подготовлено для неактивного слота и применится при следующем запуске.',
+    'slot_staged': 'Обновление для слота %s применится при следующем запуске.',
+    'logs_pending': 'Версия %s уже установлена, но ещё не запущена. Журналы относятся к предыдущей версии. Перезагрузите NBT и сохраните журналы ещё раз.',
+    'old_payload': 'В пакете нет поддержки слотов. Пересоберите его с помощью make_payload.py.',
+    'srm': 'Установить с SRM (без кодирования REMOTE_HMI)',
+    'srm_none': 'В пакете нет файлов SRM. Пересоберите установщик.',
+    'srm_done': 'Файлы SRM установлены (модуль слота, /var/opt/sys/libnbt_aa_guard.so, srm.cfg).',
+    'srm_removed': 'Файлы SRM удалены, если они были установлены.',
+    'method': 'Способ установки',
+    'method_ssh': 'SSH (головное устройство)',
+    'method_usb': 'USB-накопитель',
+    'usb_target': 'USB-накопитель или папка',
+    'browse': 'Обзор…',
+    'refresh': 'Обновить',
+    'usb_format': 'Сначала форматировать в FAT32 (все данные будут удалены)',
+    'usb_write': 'Записать обновление на USB',
+    'usb_need_target': 'Выберите USB-накопитель или папку.',
+    'usb_need_slot': 'Выберите слот A или B.',
+    'confirm_format': 'Форматировать диск %s в FAT32? ВСЕ данные на нём будут удалены.',
+    'usb_done': 'Готово. Вставьте накопитель в USB-порт автомобиля. В iDrive откройте «Настройки» → «Обновление ПО», запустите обновление и затем перезагрузите NBT.',
+}
+
+
 def tr(key):
+    if LANGUAGE == 'ru':
+        return RU[key]
     return T[key][0 if GERMAN else 1]
 
 
@@ -368,6 +441,8 @@ class Nbt:
                                 look_for_keys=False, allow_agent=False, timeout=20, banner_timeout=60,
                                 auth_timeout=60)
         except paramiko.AuthenticationException:
+            if LANGUAGE == 'ru':
+                raise InstallError('Проверьте имя пользователя и пароль.')
             raise InstallError('Login failed: wrong user or password.' if not GERMAN else
                                'Anmeldung fehlgeschlagen: Benutzer oder Passwort falsch.')
         except paramiko.SSHException as exc:
@@ -376,6 +451,8 @@ class Nbt:
                                    'Use paramiko 3.x: pip install "paramiko>=3.4,<4"' % paramiko.__version__)
             raise InstallError('SSH error: %s' % exc)
         except (socket.timeout, EOFError, OSError) as exc:
+            if LANGUAGE == 'ru':
+                raise InstallError('Нет связи с %s:%d (%s). Проверьте кабель, IP-адрес и зажигание.' % (host, port, str(exc) or type(exc).__name__))
             raise InstallError(('No connection to %s:%d (%s). Cable, IP address and ignition?' if not GERMAN else
                                 'Keine Verbindung zu %s:%d (%s). Kabel, IP-Adresse und Zuendung pruefen.')
                                % (host, port, str(exc) or type(exc).__name__))
@@ -1603,12 +1680,34 @@ def run_gui(args):
         log('%s: payload: %s' % (tr('error'), exc))
     if paramiko is None:
         log(tr('no_paramiko'))
+    if args.check_ssh and current_method() == 'ssh':
+        # LaunchServices uses the app's own Local Network permission. Probe only
+        # the server greeting, before any password, command or update is sent.
+        def check_ssh():
+            for attempt in range(3):
+                try:
+                    with socket.create_connection((args.host, args.port), timeout=5) as conn:
+                        with conn.makefile('rb') as stream:
+                            if not stream.readline(256).startswith(b'SSH-'):
+                                log('Сервер не прислал приветствие SSH.')
+                                return
+                    log('SSH %s:%d доступен. Вход и установка не выполнялись.' % (args.host, args.port))
+                    return
+                except OSError as exc:
+                    log('SSH %s:%d — %s' % (args.host, args.port, exc))
+                    if sys.platform != 'darwin' or exc.errno not in (1, 13, 65):
+                        return
+                    log('Проверьте доступ установщика в macOS → Конфиденциальность и безопасность → Локальная сеть.')
+                    if attempt < 2:
+                        time.sleep(6)
+        root.after(600, lambda: threading.Thread(target=check_ssh, daemon=True).start())
     pump()
     root.mainloop()
 
 def main():
     parser = argparse.ArgumentParser(description=APP_NAME)
     parser.add_argument('--cli', choices=['install', 'uninstall', 'logs', 'reboot'], help='run without a window')
+    parser.add_argument('--check-ssh', action='store_true', help='Check the SSH greeting in the GUI without logging in')
     parser.add_argument('--host', default=DEFAULT_HOST)
     parser.add_argument('--port', type=int, default=22)
     parser.add_argument('--user', default='root')

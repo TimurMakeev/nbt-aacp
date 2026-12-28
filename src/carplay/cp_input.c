@@ -103,8 +103,14 @@ static void wheel_flush(int force)
     knob(0, 0, 0);
 }
 
+#include "cp_map_input.h"
+
 static void line(const char* l)
 {
+    if (*l=='G') { map_line(l); return; }
+    if (g_map.kind) map_cancel();
+    map_blocked_until=ms_now()+300; /* wait for a fresh picture after a key */
+
     unsigned code;
     int value;
     if (sscanf(l, "R %u %d", &code, &value) == 2) {
@@ -247,6 +253,7 @@ static void* input_thread(void* arg)
     }
     say("input: key lines from %s", g_opt.input);
     while (!g_stop) {
+        map_poll();
         ssize_t r;
         char *p, *e;
         if (n >= sizeof(buf) - 1) {   /* no line end in a full buffer: the rest of this line is skipped too */
@@ -255,7 +262,7 @@ static void* input_thread(void* arg)
             skipping = 1;
             n = 0;
         }
-        if (g_wheel) {   /* turns waiting for the iPhone: asked again every WHEEL_POLL_MS until a line comes */
+        if (g_wheel || g_map.kind) {   /* turns waiting for the iPhone: asked again every WHEEL_POLL_MS until a line comes */
             fd_set rd;
             struct timeval tv = {0, WHEEL_POLL_MS * 1000};
             FD_ZERO(&rd);
@@ -291,6 +298,7 @@ static void* input_thread(void* arg)
         n = (unsigned)(buf + n - p);
         memmove(buf, p, n);
     }
+    map_cancel();
     close(fd);
     return 0;
 }

@@ -161,6 +161,8 @@ def main():
     # goes to the package when it is there; nbt_carplay takes it before the car's own logo (cp_airplay.c, oem_icon).
     # Shared by both slots, as the settings: the driver's picture, not part of a version
     icon = REPO / 'local' / 'carplay.oem-icon.png'
+    if not icon.is_file():
+        icon = REPO / 'src/carplay/assets/bmw-carplay.png'
     if icon.is_file():
         files = list(files) + [(icon, 'rt/carplay.oem-icon.png', RT + '/carplay.oem-icon.png', '644')]
         print('including', icon, "(CarPlay's car icon)")

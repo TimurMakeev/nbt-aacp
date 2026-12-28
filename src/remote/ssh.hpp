@@ -25,7 +25,7 @@
 #include <spawn.h>
 #endif
 
-extern char** environ;
+extern "C" char** environ;
 
 namespace ssh {
 

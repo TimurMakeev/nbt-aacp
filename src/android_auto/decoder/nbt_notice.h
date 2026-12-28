@@ -26,7 +26,7 @@
  * green, g_notice_rgb), the panel in NOTICE_BG, its outline in NOTICE_EDGE and look 1's corners in NOTICE_CORNER, which
  * the includer defines (the car: the volume popup's entries, whose colours g_notice_panel_rgb repeats).
  *
- * The font (DejaVu Sans Bold 32 px, 8-bit coverage, ASCII 32..126; scripts/gen_notice_font.py) is not in the program:
+ * The font (DejaVu Sans Bold 29 px, 8-bit coverage, ASCII 32..126 plus А..я, Ё, ё; scripts/gen_notice_font.py) is not in the program:
  * it is the file NOTICE_FONT_FILE next to it in the slot (user 2026-12-11: only read when a check runs), loaded with
  * notice_font_load, which also allocates the box's buffers; notice_free gives all of it back. Format, little-endian:
  * "NBTF", version 1, height, ascent, glyph count (bytes); per glyph advance (s8), left (s8), width (u8), 0, offset of
@@ -49,7 +49,7 @@
 enum { NOTICE_NONE, NOTICE_CHECKING, NOTICE_VALIDATED };
 enum { NOTICE_TEXT = 0 };   /* palette entry of the text */
 enum { NOTICE_PAD_X = 32, NOTICE_PAD_Y = 14, NOTICE_GAP = 4, NOTICE_RADIUS = 16, NOTICE_BOTTOM = 20,
-       NOTICE_W_MAX = 1240, NOTICE_ALPHA = 13, NOTICE_GLYPHS = 95, NOTICE_FONT_MAX = 1 << 20 };
+       NOTICE_W_MAX = 1240, NOTICE_ALPHA = 13, NOTICE_GLYPHS = 95 + 66, NOTICE_FONT_MAX = 1 << 20 };
 /* the text's colour: none (black), the check (red), passed (green) */
 static const unsigned char g_notice_rgb[3][3] = {{0, 0, 0}, {255, 64, 64}, {80, 224, 104}};
 /* the panel, its outline and look 1's corners: the volume popup's VOL_DARK, VOL_LIGHT and VOL_TRACK (nbt_decoder.c
@@ -191,12 +191,29 @@ static int notice_secs(long long now)
     return left <= 0 ? 0 : (int)((left + 999) / 1000);
 }
 
+/* Same order as gen_notice_font.py. Consume one ASCII or Cyrillic character. */
+static unsigned notice_next(const char** text)
+{
+    const unsigned char c = (unsigned char)*(*text)++;
+    if (c >= 32 && c <= 126)
+        return c - 32;
+    const unsigned char next = (unsigned char)**text;
+    if ((c == 0xd0 || c == 0xd1) && (next & 0xc0) == 0x80) {
+        ++*text;
+        const unsigned cp = ((c & 31) << 6) | (next & 63);
+        if (cp >= 0x410 && cp <= 0x44f)
+            return 95 + cp - 0x410;
+        if (cp == 0x401 || cp == 0x451)
+            return cp == 0x401 ? 159 : 160;
+    }
+    return '?' - 32;
+}
+
 static int notice_width(const char* t)
 {
     int w = 0;
-    for (; *t; ++t)
-        if (*t >= 32 && *t <= 126)
-            w += g_notice.glyph[*t - 32].advance;
+    while (*t)
+        w += g_notice.glyph[notice_next(&t)].advance;
     return w;
 }
 
@@ -204,10 +221,8 @@ static int notice_width(const char* t)
 static void notice_text_at(const char* t, int cx, int top, int w)
 {
     int x = cx - notice_width(t) / 2;
-    for (; *t; ++t) {
-        if (*t < 32 || *t > 126)
-            continue;
-        const struct notice_glyph* const g = &g_notice.glyph[*t - 32];
+    while (*t) {
+        const struct notice_glyph* const g = &g_notice.glyph[notice_next(&t)];
         const unsigned char* bits = g_notice.bits + g->offset;
         const int gx = x + g->left;
         for (int row = 0; row < g_notice.font_h; ++row) {
@@ -282,16 +297,16 @@ static int notice_draw(int look, int fw, int fh)
 {
     if (!g_notice.font_h)
         return -1;
-    char lines[3][64];
+    char lines[3][160];
     const int m = g_notice.secs / 60, s = g_notice.secs % 60;
     if (g_notice.state == NOTICE_CHECKING) {
-        snprintf(lines[0], sizeof(lines[0]), "Checking new version for stability (%d:%02d)...", m, s);
-        snprintf(lines[1], sizeof(lines[1]), "Please do not turn off or reboot the system, lock the");
-        snprintf(lines[2], sizeof(lines[2]), "vehicle, or turn off the engine, if running!");
+        snprintf(lines[0], sizeof(lines[0]), "Проверка новой версии (%d:%02d)", m, s);
+        snprintf(lines[1], sizeof(lines[1]), "Не выключайте и не перезапускайте NBT,");
+        snprintf(lines[2], sizeof(lines[2]), "не запирайте авто и не глушите мотор!");
     } else {
-        snprintf(lines[0], sizeof(lines[0]), "Success. It is now safe to turn vehicle off or reboot.");
-        snprintf(lines[1], sizeof(lines[1]), "This notice won't be displayed again for this version");
-        snprintf(lines[2], sizeof(lines[2]), "and will automatically dismiss in %d:%02d.", m, s);
+        snprintf(lines[0], sizeof(lines[0]), "Проверка пройдена. Можно выключить");
+        snprintf(lines[1], sizeof(lines[1]), "автомобиль или перезагрузить NBT.");
+        snprintf(lines[2], sizeof(lines[2]), "Сообщение исчезнет через %d:%02d.", m, s);
     }
     int tw = 0;
     for (int k = 0; k < 3; ++k) {

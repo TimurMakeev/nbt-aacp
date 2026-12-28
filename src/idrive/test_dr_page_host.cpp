@@ -66,6 +66,12 @@ int main() {
     drpage::lines("", kept, 0, false, L);
     line("no time zone: said so", 1, "Learned: 15 Dec 2026, 14:52 UTC");
     for (int i = 0; i < drpage::kLines; ++i) check("not too long for a line", strlen(L[i]) < 62);
+    drpage::lines(step, "", 0, true, L, true);
+    line("ru learning", 0, "Калибровка, 60 %");
+    line("ru turns", 2, "2. Повороты — 3 из 3, готово");
+    drpage::lines(run, kept, 0, true, L, true);
+    line("ru active", 0, "Навигация без GPS активна");
+    line("ru stats", 4, "Отклонение 4 м на 500 м (проверок 12)");
     printf("%d checks, %d failed\n", g_n, g_fail);
     return g_fail != 0;
 }

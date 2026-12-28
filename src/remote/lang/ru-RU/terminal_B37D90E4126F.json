@@ -1,0 +1,5 @@
+{
+  "Terminal": "Терминал",
+  "The shell has ended. Press Enter for a new one.": "Сеанс завершён. Нажмите Enter, чтобы начать новый.",
+  "too many terminals": "слишком много открытых терминалов"
+}

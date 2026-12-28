@@ -1,0 +1,23 @@
+{
+  "Statistics": "Статистика",
+  "Processor": "Процессор",
+  "Memory in use": "Занято памяти",
+  "Refresh every (seconds)": "Интервал обновления, с",
+  "Partition": "Раздел",
+  "Budget": "Лимит",
+  "Program": "Программа",
+  "Priority": "Приоритет",
+  "Threads": "Потоки",
+  "Private memory": "Собственная память",
+  "Bold: this web server. Private memory is an estimate and is looked up a few programs at a time.": "Этот веб-сервер выделен жирным. Объём собственной памяти оценивается по нескольким программам за раз.",
+  "The last pictures of the live view, step by step": "Последние кадры трансляции по этапам",
+  "After the one before": "С предыдущего кадра",
+  "Waited for a new frame": "Ожидание кадра",
+  "GPU": "Графический процессор",
+  "Queued": "В очереди",
+  "Packing": "Упаковка",
+  "Handed over": "Передано",
+  "Frames since": "Кадров с момента",
+  "Programs to show, e.g. HmiMain3D,nbt_remote": "Программы для показа, например HmiMain3D,nbt_remote",
+  "Together": "Всего"
+}

@@ -72,7 +72,7 @@ enum Flag { kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag
             kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
             kFlagNavPhone, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlagSessionLogs,
             kFlagResumeBack, kFlagPromptsMute, kFlagNavOff, kFlagSpeed, kFlag500mA, kFlagMini, kFlagCarGps,
-            kFlagWebServer, kFlagPushHome, kFlagPanelPage2, kFlagTouchpad, kFlagSshServer, kFlags };
+            kFlagWebServer, kFlagPushHome, kFlagPanelPage2, kFlagTouchpad, kFlagSshServer, kFlagMediaListOff, kFlagMapGestures, kFlags };
 const char* const kFlagFile[kFlags]={"split800","hold-back-off","panel-at-start","decoder.panelsize","decoder.sw",
                                      "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
                                      "restore-source-off","decoder.altoverlay","carplay.rounded","maintain-bt-on",
@@ -80,7 +80,7 @@ const char* const kFlagFile[kFlags]={"split800","hold-back-off","panel-at-start"
                                      "voice-off","media-to-phone","session-logs","resume-back",
                                      "prompts-mute","cluster-nav-off","decoder.speedlimit","carplay.500ma",
                                      "mini-screen","car-gps-on","web-server","push-long-home",
-                                     "decoder.panelpage2","touchpad","ssh-server"};
+                                     "decoder.panelpage2","touchpad","ssh-server","multimedia-list.off","carplay.mapgestures"};
 // the files "Reset values" removes besides kFlagFile: settings of older versions that nothing reads any more. Since
 // 2026-12-21 (owner: devices are chosen one by one, the cluster's options are automatic) also gate-on ("Connect
 // automatically"), wifi.off, wifi-onboard.on, bmw-to-fav8 (now bmw-app), hud-lanes, hud.on, hud-modern-3d,
@@ -115,11 +115,12 @@ static inline void flagWrite(Flag f,bool on) {
 // a checkbox: its action, raBoolModel, flag, and whether ticked means the flag is there (else: absent). "Mute audio
 // when announcing navigation" is on two pages (Sound, Navigation): two components, one action and one model.
 struct Box { unsigned action,model; Flag flag; bool tickedWhenSet; };
-const Box kBoxes[]={{712,793,kFlagBackOff,false},{721,796,kFlagSw,true},{722,797,kFlag30,true},{723,798,kFlagFps,true},
+const Box kBoxes[]={{3921,3922,kFlagMediaListOff,false},{712,793,kFlagBackOff,false},{721,796,kFlagSw,true},{722,797,kFlag30,true},{723,798,kFlagFps,true},
                     {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},
                     {736,788,kFlagRounded,true},
                     {739,782,kFlagFavFirst,true},
                     {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{909,910,kFlagTouchpad,true},
+                    {912,913,kFlagMapGestures,true},
                     {1092,1093,kFlagSessionLogs,true},{1108,1109,kFlagResumeBack,true},
                     {1115,1116,kFlagPromptsMute,true},{1131,1132,kFlagNavOff,false},
                     {2601,2602,kFlag500mA,true},{3001,3002,kFlagCarGps,true},
@@ -179,8 +180,7 @@ const char* const kLayoutAbout[]={"1280x480, session's image covers entire displ
                                   "800x480, iDrive split screen fits on the right",
                                   "Session's image leaves the rounded edges free"};
 const char* const kBtValues[]={"auto","always"};                   // boot.sh (maintain-bt-on)
-const char* const kBtShown[]={"Automatic","Always"};
-const char* const kBtAbout[]={"Maintains connection only for Android Auto","Maintains connection for CarPlay and Android Auto"};
+const char* const kBtTitles[]={"Android Auto only","Android Auto and CarPlay"};
 const char* const kOverlayValues[]={"trip","vehicle","all","none"}; // nbt_decoder's box, as nbt_knob's overlaySet()
 const char* const kOverlayShown[]={"Trip","Vehicle","All","None"};
 const char* const kOverlayTitles[]={"Trip computer","Vehicle information","All of the above","None"};
@@ -199,7 +199,7 @@ const Choice kChoices[]={{"open-on-connect","Bring session to front",3,1,4000,46
                          {"audio-source","Playback method",2,0,4060,57,false,kAudioSourceValues,kAudioSourceShown,kAudioSourceShown,kAudioSourceAbout},
                          {"decoder.volpill","Show volume changes",3,0,4080,64,false,kVolumeValues,kVolumeShown,kVolumeShown,kVolumeAbout},
                          {"mini-screen","Layout",3,0,4100,69,false,kLayoutValues,kLayoutShown,kLayoutShown,kLayoutAbout},
-                         {"maintain-bt-on","Keep phone connected",2,0,4120,72,false,kBtValues,kBtShown,kBtShown,kBtAbout},
+                         {"maintain-bt-on","Keep phone connected",2,0,4120,72,false,kBtValues,kBtTitles,kBtTitles,0},
                          {"panel-at-start","Overlay",4,3,4140,74,false,kOverlayValues,kOverlayShown,kOverlayTitles,kOverlayAbout},
                          {"bmw-app","BMW app should",4,0,4160,76,false,kBmwValues,kBmwShown,kBmwTitles,kBmwAbout}};
 const int kChoiceCount=sizeof(kChoices)/sizeof(kChoices[0]);
@@ -378,16 +378,22 @@ static inline bool resetAll() {
 }
 // About's line of slot 'a' / 'b'; running: the slot in use or 0. "(in use, srm)": loaded through the SRM part
 // (user 2026-12-22)
-static inline void slotLine(char s,char running,char* line,size_t size) {
+static inline void slotLine(char s,char running,char* line,size_t size,bool ru=false) {
     char v[64];slotVersion(s,v,sizeof(v));
     bool srm=false;
     if(s==running){const int fd=openRam(kSlotSrm);if(fd>=0){srm=true;close(fd);}}
+    if(ru){
+        if(!slotHas(s,kSlotMain))snprintf(line,size,"Слот %c пуст",s-'a'+'A');
+        else snprintf(line,size,"Слот %c: %s%s",s-'a'+'A',v[0]?v:"версия неизвестна",
+            s==running?srm?" (активен, SRM)":" (активен)":slotHas(s,kSlotMark)?" (ошибка запуска)":"");
+        return;
+    }
     if(!slotHas(s,kSlotMain))snprintf(line,size,"Slot %c: empty",s-'a'+'A');
     else snprintf(line,size,"Slot %c: %s%s",s-'a'+'A',v[0]?v:"no version file",s==running?srm?" (in use, srm)":" (in use)":slotHas(s,kSlotMark)?" (broken)":"");
 }
 static inline char slotOther(char running) { return running=='a'?'b':running=='b'?'a':slotSelected(); }   // About's button offers it
 // Logging's grey lines; false: they are hidden
-static inline bool loggingLines(char line[4][96]) {
+static inline bool loggingLines(char line[4][96],bool ru=false) {
     char dir[128];snprintf(dir,sizeof(dir),"%s%s",g_top,kLogActive);
     const bool on=flagSet(kFlagSessionLogs), active=access(dir,F_OK)==0;
     int sessions=0; long long bytes=0;
@@ -395,15 +401,16 @@ static inline bool loggingLines(char line[4][96]) {
     logCount(dir,&sessions,&bytes);
     pkgPath("logs.prev",dir,sizeof(dir));
     logCount(dir,&sessions,&bytes);
-    snprintf(line[0],96,"%s",on&&active?"Logging since the last start":on?"Logging starts after a reboot":"Logging stops after a reboot");
-    snprintf(line[1],96,"Sessions logged: %d",sessions);
-    snprintf(line[2],96,"Space used: %.1f MB of %lld MB",bytes/1048576.0,kLogLimit/1048576);
+    snprintf(line[0],96,"%s",ru?(on&&active?"Запись с момента запуска":on?"Запись начнётся после перезагрузки":"Запись прекратится после перезагрузки"):
+                         on&&active?"Logging since the last start":on?"Logging starts after a reboot":"Logging stops after a reboot");
+    snprintf(line[1],96,ru?"Сеансов записано: %d":"Sessions logged: %d",sessions);
+    snprintf(line[2],96,ru?"Занято %.1f МБ из %lld МБ":"Space used: %.1f MB of %lld MB",bytes/1048576.0,kLogLimit/1048576);
     struct statvfs fs;
     pkgPath("",dir,sizeof(dir));
     if(statvfs(dir,&fs)==0){
         const double unit=fs.f_frsize?(double)fs.f_frsize:(double)fs.f_bsize;
-        snprintf(line[3],96,"Storage: %.0f MB free of %.0f MB",fs.f_bavail*unit/1048576.0,fs.f_blocks*unit/1048576.0);
-    } else snprintf(line[3],96,"Storage: size not known");
+        snprintf(line[3],96,ru?"Свободно %.0f МБ из %.0f МБ":"Storage: %.0f MB free of %.0f MB",fs.f_bavail*unit/1048576.0,fs.f_blocks*unit/1048576.0);
+    } else snprintf(line[3],96,"%s",ru?"Объём памяти неизвестен":"Storage: size not known");
     return on||active;
 }
 

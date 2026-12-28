@@ -1,27 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- "CarPlay / Android Auto": applicationType "CarSharing" (user 2026-12-06: no menu entry anywhere, and ConnectedDrive
-     left alone; the page is opened by a long BACK and "Bring session to front"). Application 16 in HmiMain3D's
-     hmigen_generationrules.pbg, whose main-menu row only exists with car sharing coded, so no row of iDrive's leads to
-     our page. Every id in this file is unique across actions, models, components, states and events (car 2026-11-12: a
-     model with an action's id broke that action). Checkboxes are raActions with an raBoolModel; the plugin handles the
-     action and sets the model. The main page: hold state 13 (iDrive's TerminalUI page type, nothing selectable), opened
-     by the entry and by the plugin's actionEvent 785. OPTION there: Settings, page 40.
-     The menu (owner 2026-12-21): Settings opens Connections (65), Display (66), Sound (67), Interaction (68),
-     Navigation (58) and System (42). What each control writes: settings.hpp, devices.hpp. A row that shows its value
-     ("Layout [Full screen]") is a list of one row whose model has modelType "Language": no rule has that, so iDrive
-     draws it with its plain list, the name and the value as two columns; its push (the
-     list's raAction, 4000 + 20 k + 2) has the plugin open the selection page by the action event 4000 + 20 k + 3.
-     The selection page's list (4000 + 20 k + 7, its model + 8, its raAction + 9; modelType "Choice", the plugin's
-     third rule): per option a row of two lines as Time/date > Time zone's, column 1 the check mark, 2 its name, 3
-     what it does; where the options need no words, modelType "Tick" and one line.
-     The device lists (modelType "Tick", the plugin's second rule): column 1 the picture of iDrive's own checkbox,
-     column 2 the device; any number of rows.
-     Ids: a choice k has 4000 + 20 k .. + 19, other new ones 4400 .., labels 5000 .., text models 6000 .. -->
+<!-- Multimedia owns the connection page. Keep all upstream device and choice pages. -->
 <pluginApps>
-  <pluginApp applicationType="CarSharing" applicationWeight="200" text="CarPlay / Android Auto">
-    <entryButton id="1" action="2" model="3"/>
+  <pluginApp applicationType="Multimedia" applicationWeight="200" text="CarPlay / Android Auto">
+    <entryButton id="1" action="2" model="3">
+      <properties><property id="3" value="false"/></properties>
+    </entryButton>
     <actions>
-      <hmiAction id="2" target="13"/>
+      <hmiAction id="2" target="9071"/>
+      <hmiAction id="9073" target="13"/>
+      <!-- Show the native connection page on stream loss or a cold start. -->
+      <combinedAction id="9074">
+        <actions>
+          <raAction id="9075"/>
+          <hmiAction id="9076" target="9071"/>
+        </actions>
+      </combinedAction>
       <hmiAction id="704" target="40"/>
       <!-- the TerminalUI hold state's action (controller events it takes) -->
       <raAction id="726"/>
@@ -108,6 +101,7 @@
       <raAction id="712"/>
       <raAction id="906"/>
       <raAction id="909"/>
+      <raAction id="912"/>
       <hmiAction id="992" target="50"/>
       <raAction id="4162"/>
       <raAction id="4169"/>
@@ -135,6 +129,7 @@
       <raAction id="1105"/>
       <raAction id="736"/>
       <raAction id="739"/>
+      <raAction id="3921"/>
     </actions>
     <models>
       <textIdModel id="3" textId="1" preinst="false"/>
@@ -145,13 +140,9 @@
       <textIdModel id="756" textId="55" preinst="false"/>
       <!-- "Listen to audio" / "Listen to CarPlay" / "Listen to Android Auto": by the phone's kind (plugin) -->
       <textIdModel id="757" textId="59" preinst="false"/>
-      <!-- the full-screen page's status line: the status texts with leading spaces (ids 70.., make_aa_entry_resources.py
-           HOLD_STATUS; user 2026-12-04: iDrive covers the line's start there) -->
-      <textIdModel id="761" textId="70" preinst="false"/>
-      <!-- under it, on two lines (user 2026-12-04): "Press OPTION for" (762), then "Settings." (763, text 79), with
-           the same leading spaces -->
-      <textIdModel id="762" textId="67" preinst="false"/>
-      <textIdModel id="763" textId="79" preinst="false"/>
+      <!-- Connection status and the padded TerminalUI fallback. -->
+      <textIdModel id="761" textId="8136" preinst="false"/>
+      <textIdModel id="763" textId="8138" preinst="false"/>
       <!-- and under those (user 2026-12-06): "Hold BACK to go to" / "previous screen in iDrive.", padded alike -->
       <textIdModel id="988" textId="109" preinst="false"/>
       <textIdModel id="990" textId="110" preinst="false"/>
@@ -159,6 +150,7 @@
            button's model 3, which stays as it is: start at boot broke with model 3 changed at run time (car 2026-11-28) -->
       <textIdModel id="759" textId="1" preinst="false"/>
       <!-- OPTION panel: "Settings" (text 50) -->
+      <textIdModel id="8142" textId="8142" preinst="false"/>
       <textIdModel id="758" textId="50" preinst="false"/>
       <textIdModel id="82" textId="56" preinst="false"/>
       <textIdModel id="83" textId="22" preinst="false"/>
@@ -186,9 +178,6 @@
       <!-- page 13's session stage, two lines (plugin) -->
       <raDataModel id="1086"/>
       <raDataModel id="1087"/>
-      <!-- page 13's blue sides, iDrive's own pictures (plugin) -->
-      <imageIdModel id="6100" preinst="true"/>
-      <imageIdModel id="6101" preinst="true"/>
       <!-- Logging (page 56): the row and the title, the checkbox, four grey lines (free text, English only; plugin) and
            the note on the * -->
       <textIdModel id="1090" textId="162" preinst="false"/>
@@ -224,7 +213,7 @@
       <raListModel id="4001" modelType="Language"/>
       <raListModel id="4008" modelType="Choice"/>
       <raListModel id="4121" modelType="Language"/>
-      <raListModel id="4128" modelType="Choice"/>
+      <raListModel id="4128" modelType="Tick"/>
       <textIdModel id="6008" textId="238" preinst="false"/>
       <raListModel id="4421" modelType="Tick"/>
       <raBoolModel id="2602"/>
@@ -236,7 +225,9 @@
       <raListModel id="4431" modelType="Tick"/>
       <textIdModel id="6015" textId="245" preinst="false"/>
       <textIdModel id="6021" textId="251" preinst="false"/>
-      <textIdModel id="6022" textId="252" preinst="false"/>
+      <!-- The web client reads the complete text attribute. NBT uses two TextIDs. -->
+      <textIdModel id="6022" textId="8143" preinst="false"/>
+      <textIdModel id="6091" textId="8144" preinst="false"/>
       <textIdModel id="6027" textId="257" preinst="false"/>
       <raListModel id="4101" modelType="Language"/>
       <raListModel id="4108" modelType="Choice"/>
@@ -263,11 +254,13 @@
       <raBoolModel id="786"/>
       <raBoolModel id="1116"/>
       <textIdModel id="6052" textId="282" preinst="false"/>
-      <textIdModel id="6053" textId="252" preinst="false"/>
+      <textIdModel id="6053" textId="8143" preinst="false"/>
+      <textIdModel id="6092" textId="8144" preinst="false"/>
       <textIdModel id="6054" textId="284" preinst="false"/>
       <raBoolModel id="793"/>
       <raBoolModel id="907"/>
       <raBoolModel id="910"/>
+      <raBoolModel id="913"/>
       <textIdModel id="6055" textId="285" preinst="false"/>
       <raListModel id="4161" modelType="Language"/>
       <raListModel id="4168" modelType="Choice"/>
@@ -290,6 +283,31 @@
       <raBoolModel id="797"/>
       <raBoolModel id="788"/>
       <raBoolModel id="782"/>
+      <raBoolModel id="3922"/>
+      <textIdModel id="14600" textId="14600" preinst="false"/>
+      <textIdModel id="16406" textId="16406" preinst="false"/>
+      <textIdModel id="12833" textId="12833" preinst="false"/>
+      <textIdModel id="12902" textId="12902" preinst="false"/>
+      <textIdModel id="13110" textId="13110" preinst="false"/>
+      <textIdModel id="12836" textId="12836" preinst="false"/>
+      <textIdModel id="13117" textId="13117" preinst="false"/>
+      <textIdModel id="12822" textId="12822" preinst="false"/>
+      <textIdModel id="12905" textId="12905" preinst="false"/>
+      <textIdModel id="7920" textId="7920" preinst="false"/>
+      <textIdModel id="12908" textId="12908" preinst="false"/>
+      <textIdModel id="12911" textId="12911" preinst="false"/>
+      <textIdModel id="13130" textId="13130" preinst="false"/>
+      <textIdModel id="16403" textId="16403" preinst="false"/>
+      <textIdModel id="16409" textId="16409" preinst="false"/>
+      <textIdModel id="15000" textId="15000" preinst="false"/>
+      <textIdModel id="15300" textId="15300" preinst="false"/>
+      <textIdModel id="15303" textId="15303" preinst="false"/>
+      <textIdModel id="12835" textId="12835" preinst="false"/>
+      <textIdModel id="12831" textId="12831" preinst="false"/>
+      <textIdModel id="12832" textId="12832" preinst="false"/>
+      <textIdModel id="12838" textId="12838" preinst="false"/>
+      <textIdModel id="12845" textId="12845" preinst="false"/>
+      <textIdModel id="13091" textId="13091" preinst="false"/>
     </models>
     <events>
       <actionEvent id="785" action="727"/>
@@ -315,38 +333,41 @@
       <focusEvent id="4447" targetModel="4435"/>
       <focusEvent id="4448" targetModel="4435"/>
       <focusEvent id="4449" targetModel="4435"/>
+      <actionEvent id="9077" action="9074"/>
     </events>
     <hmiStates>
-      <!-- the main page, first (the entry's and start at boot's page; iDrive's return after the parking screen opened the
-           entry's page). Hold state 13: iDrive's TerminalUI page type (the plugin sets its TERMINALUI_FULLSCREEN
-           property 13 while a session runs): nothing selectable, so controller turns / pushes / tilts do nothing in
-           iDrive. Only the attributes the stock state has (an unknown one might make iDrive reject the file);
-           textModel 759: the title of iDrive's option panel. -->
-      <terminalUI action="726" id="13" textModel="759">
+      <!-- Preview and focus share the status and Settings rows.
+           Only the projection shortcut needs an explicit selection. -->
+      <hmiState id="9071" textModel="759" text="CarPlay / Android Auto">
         <components>
-          <label id="41" model="761" text="                              Connect phone via USB"/>
-          <!-- the session's stage (user 2026-12-07, English only, free text): in place of label 41 on two lines while a
-               session is being set up (native_service, nbt_carplay, oneplus_native write /fs/ram3/nbt-aa-step); the
-               second line stays empty otherwise (plugin) -->
-          <label id="1084" model="1086" text=""><properties><property id="3" value="false"/></properties></label>
-          <label id="1085" model="1087" text=""/>
-          <label id="848" model="762" text="                              Press OPTION for"/>
-          <label id="849" model="763" text="                              Settings."/>
-          <label id="987" model="988" text="                              Hold BACK to go to"/>
-          <label id="989" model="990" text="                              previous screen in iDrive."/>
-          <!-- BMW's blue sides of this page type, left ("press MENU to exit") and right; off with the lines while the
-               phone's picture is up (plugin, holdLines). Position 0, 0 is at 22, 68 of the display -->
-          <image id="5100" model="6100"><properties><property id="9" value="320"/><property id="10" value="480"/><property id="20" value="-22"/><property id="21" value="-68"/></properties></image>
-          <image id="5101" model="6101"><properties><property id="9" value="320"/><property id="10" value="480"/><property id="20" value="938"/><property id="21" value="-68"/></properties></image>
+          <label id="41" model="761" text="Waiting for connection">
+            <properties><property id="1" value="false"/><property id="2" value="false"/><property id="8" value="false"/></properties>
+          </label>
+          <label id="1084" model="1086" text="">
+            <properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties>
+          </label>
+          <label id="1085" model="1087" text="">
+            <properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties>
+          </label>
+          <button id="9072" action="9073" model="759" text="CarPlay / Android Auto"><properties><property id="3" value="false"/></properties></button>
+          <button id="9079" action="704" model="758" text="Settings"/>
+        </components>
+        <!-- The connection page has its own Settings row. Only TerminalUI adds an OPTION entry. -->
+      </hmiState>
+      <!-- Projection gets a separate fullscreen TerminalUI. -->
+      <terminalUI action="726" id="13" parentId="9071" textModel="759">
+        <components>
+          <!-- Fallback only if iDrive refuses the transition to page 9071. -->
+          <label id="848" model="763" text="                              Waiting for connection"><properties><property id="3" value="false"/></properties></label>
         </components>
         <!-- OPTION in Android Auto / CarPlay (user 2026-11-28): iDrive's option panel of this state (as hmiStates'
              optionComponents in BMW's RHMI layouts), only Settings: page 40, BACK there goes back to this page -->
         <optionComponents>
-          <button id="829" action="704" model="758" text="Settings"/>
+          <button id="829" action="704" model="8142" text="Settings"/>
         </optionComponents>
       </terminalUI>
       <!-- Settings (OPTION on the main page): one page per topic (owner 2026-12-21) -->
-      <hmiState id="40" parentId="13" textModel="751" text="Settings">
+      <hmiState id="40" parentId="9071" textModel="751" text="Settings">
         <components>
           <button id="4450" action="4451" model="6000" text="Connections"/>
           <button id="4452" action="4453" model="6001" text="Display"/>
@@ -375,7 +396,7 @@
           <!-- an empty list: this line instead, grey and selectable as iDrive's own "(empty)" rows; shown by the plugin (property 3) -->
           <label id="5010" model="6072" text="(no entries)"><properties><property id="1" value="false"/><property id="3" value="false"/></properties></label>
           <!-- carplay.500ma: the iPhone is offered 500 mA instead of 1000 (cp_iap2.c), from the next connection -->
-          <checkbox id="2600" action="2601" model="2602" text="Limit supplied power for connected device"/>
+          <checkbox id="2600" action="2601" model="2602" textModel="14600" text="Limit supplied power for connected device"/>
           <button id="4423" action="4424" model="6010" text="Manage USB devices"/>
         </components>
       </hmiState>
@@ -397,7 +418,7 @@
           <button id="4433" action="4434" model="6015" text="Manage Bluetooth devices"/>
         </components>
       </hmiState>
-      <!-- the selection pages: a list of the options (settings.hpp kChoices), a check mark at the chosen one -->
+      <!-- the selection pages: a list of the options (settings.hpp kChoices), native selection picture, title and detail -->
       <hmiState id="46" parentId="65" textModel="6021" text="Bring session to front">
         <components>
           <list id="4007" model="4008" action="4009"/>
@@ -405,8 +426,9 @@
       </hmiState>
       <hmiState id="72" parentId="65" textModel="6027" text="Keep telephone connected">
         <components>
-          <list id="4127" model="4128" action="4129"/>
+          <list id="4127" model="4128" action="4129"><properties><property id="6" value="41,*"/></properties></list>
           <label id="5013" model="6022" text="Reboot head unit for changes to take effect."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="5091" model="6091" text=""><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
         </components>
       </hmiState>
       <!-- Display -->
@@ -442,8 +464,8 @@
         <components>
           <list id="4150" model="4151" action="4152"/>
           <!-- decoder.altoverlay: the box on the left, clear of the phone's navigation bar -->
-          <checkbox id="4406" action="4407" model="4408" text="Show overlay on the left side"/>
-          <checkbox id="833" action="723" model="798" text="Show frame rate"/>
+          <checkbox id="4406" action="4407" model="4408" textModel="16406" text="Show overlay on the left side"/>
+          <checkbox id="833" action="723" model="798" textModel="12833" text="Show frame rate"/>
         </components>
       </hmiState>
       <hmiState id="78" parentId="74" textModel="6047" text="Overlay">
@@ -462,11 +484,11 @@
           <list id="4080" model="4081" action="4082"/>
           <!-- audio-source f6 (Legacy), none: F3; native_service at its start -->
           <list id="4060" model="4061" action="4062"/>
-          <checkbox id="902" action="903" model="904" text="Resume playback when session starts"/>
-          <checkbox id="1110" action="1108" model="1109" text="Always resume playback when displaying the image"/>
-          <checkbox id="836" action="733" model="786" text="Restore audio source when session ends"/>
+          <checkbox id="902" action="903" model="904" textModel="12902" text="Resume playback when session starts"/>
+          <checkbox id="1110" action="1108" model="1109" textModel="13110" text="Always resume playback when displaying the image"/>
+          <checkbox id="836" action="733" model="786" textModel="12836" text="Restore audio source when session ends"/>
           <!-- prompts-mute; the same row is on Navigation -->
-          <checkbox id="1117" action="1115" model="1116" text="Mute audio when announcing navigation"/>
+          <checkbox id="1117" action="1115" model="1116" textModel="13117" text="Mute audio when announcing navigation"/>
         </components>
       </hmiState>
       <hmiState id="64" parentId="67" textModel="6052" text="Show volume changes">
@@ -478,15 +500,18 @@
         <components>
           <list id="4067" model="4068" action="4069"/>
           <label id="5057" model="6053" text="Reboot head unit for changes to take effect."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="5092" model="6092" text=""><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
         </components>
       </hmiState>
       <!-- Interaction -->
       <hmiState id="68" parentId="40" textModel="6003" text="Interaction">
         <components>
-          <checkbox id="822" action="712" model="793" text="Hold BACK button to open CarPlay / Android Auto"/>
-          <checkbox id="905" action="906" model="907" text="Hold steering wheel voice button for Siri / Gemini"/>
+          <checkbox id="822" action="712" model="793" textModel="12822" text="Hold BACK button to open CarPlay / Android Auto"/>
+          <checkbox id="905" action="906" model="907" textModel="12905" text="Hold steering wheel voice button for Siri / Gemini"/>
           <!-- touchpad: nbt_knob, looked at each time the picture is shown -->
-          <checkbox id="908" action="909" model="910" text="Use controller touchpad in CarPlay / Android Auto"/>
+          <checkbox id="3920" action="3921" model="3922" textModel="7920" text="Multimedia opens the source list"/>
+          <checkbox id="908" action="909" model="910" textModel="12908" text="Use controller touchpad in CarPlay / Android Auto"/>
+          <checkbox id="911" action="912" model="913" textModel="12911" text="Touchpad map gestures (CarPlay, beta)"/>
           <button id="991" action="992" model="6055" text="Forward controller buttons when a session is running"/>
           <!-- bmw-app: menu / fav8 / none (none: BACK), nbt_knob at each push of the car's icon -->
           <list id="4160" model="4161" action="4162"/>
@@ -507,12 +532,12 @@
       <hmiState id="58" parentId="40" textModel="6004" text="Navigation">
         <components>
           <!-- no cluster-nav-off: nbt_cluster draws, live -->
-          <checkbox id="1130" action="1131" model="1132" text="Show directions in cluster / HUD"/>
+          <checkbox id="1130" action="1131" model="1132" textModel="13130" text="Show directions in cluster / HUD"/>
           <!-- decoder.speedlimit "both": the phone map's speed limit sign; greyed out while the directions are off -->
-          <checkbox id="4403" action="4404" model="4405" text="Show speed limit"/>
-          <checkbox id="4409" action="1115" model="1116" text="Mute audio when announcing navigation"/>
+          <checkbox id="4403" action="4404" model="4405" textModel="16403" text="Show speed limit"/>
+          <checkbox id="4409" action="1115" model="1116" textModel="16409" text="Mute audio when announcing navigation"/>
           <!-- car-gps-on, after a reboot -->
-          <checkbox id="3000" action="3001" model="3002" text="Offer CarPlay / Android Auto data from vehicle's GPS"/>
+          <checkbox id="3000" action="3001" model="3002" textModel="15000" text="Offer CarPlay / Android Auto data from vehicle's GPS"/>
           <!-- page 61; greyed out while the car's GPS is not offered -->
           <button id="3100" action="3101" model="3102" text="Dead reckoning"/>
         </components>
@@ -533,17 +558,17 @@
           <label id="900" model="901" text="Options marked * apply after System &gt; Reboot"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
           <button id="1088" action="1089" model="1090" text="Logging"/>
           <!-- web-server: iDrive in the browser (nbt_remote), at once and at every boot -->
-          <checkbox id="3300" action="3301" model="3302" text="Enable web interface on port 8000"/>
+          <checkbox id="3300" action="3301" model="3302" textModel="15300" text="Enable web interface on port 8000"/>
+          <checkbox id="3303" action="3304" model="3305" textModel="15303" text="Enable SSH and SFTP on port 8000"/>
           <!-- ssh-server: Dropbear and its sftp-server on the same port, through nbt_remote (docs/REMOTE.md) -->
-          <checkbox id="3303" action="3304" model="3305" text="Enable SSH and SFTP on port 8000"/>
           <!-- decoder.debuginteraction: the picture stays hidden, to watch what iDrive does on our pages -->
-          <checkbox id="835" action="725" model="789" text="Hide image"/>
-          <checkbox id="831" action="721" model="796" text="Decode picture in software *"/>
-          <checkbox id="832" action="722" model="797" text="Limit display rate to 30 FPS *"/>
+          <checkbox id="835" action="725" model="789" textModel="12835" text="Hide image"/>
+          <checkbox id="831" action="721" model="796" textModel="12831" text="Decode picture in software *"/>
+          <checkbox id="832" action="722" model="797" textModel="12832" text="Limit display rate to 30 FPS *"/>
           <!-- carplay.rounded, from the next connection -->
-          <checkbox id="838" action="736" model="788" text="Rounded corners in CarPlay"/>
+          <checkbox id="838" action="736" model="788" textModel="12838" text="Rounded corners in CarPlay"/>
           <!-- favourites-first: the CarPlay-only call mode's PHONE key; greyed out while the telephone is always kept -->
-          <checkbox id="845" action="739" model="782" text="Phone button shows Favourites first"/>
+          <checkbox id="845" action="739" model="782" textModel="12845" text="Phone button shows Favourites first"/>
           <!-- Android Auto's DPI, 100 .. 200 in steps of 10, text by the value; a change connects the phone again -->
           <gauge action="1105" id="1104" model="1107" textModel="1106"/>
         </components>
@@ -553,7 +578,7 @@
            while logging is off and was off at this start), then the note on the * -->
       <hmiState id="56" parentId="77" textModel="1090" text="Logging">
         <components>
-          <checkbox id="1091" action="1092" model="1093" text="Enable persistent logging *"/>
+          <checkbox id="1091" action="1092" model="1093" textModel="13091" text="Enable persistent logging *"/>
           <label id="1094" model="1098" text="Logging since the last start"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
           <label id="1095" model="1099" text="Sessions logged: 0"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
           <label id="1096" model="1100" text="Space used: 0.0 MB of 20 MB"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>

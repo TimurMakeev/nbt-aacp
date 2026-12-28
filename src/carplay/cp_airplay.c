@@ -30,6 +30,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "cp.h"
+#include "../map_state.h"
 #include "cp_bplist.h"
 #include "cp_clock.h"
 #include "cp_crypto.h"
@@ -224,6 +225,7 @@ struct cipher {
 };
 
 struct session {
+    long long map_started; /* latched at connection, before /info */
     int s;
     struct net_addr peer;
     /* pair-setup */
@@ -891,10 +893,10 @@ static struct bp* info_plist(const struct session* s)
     bp_set(disp, "heightPixelsMax", bp_int(g_opt.height));
     bp_set(disp, "widthPhysical", bp_int(g_opt.width_mm));
     bp_set(disp, "heightPhysical", bp_int(g_opt.height_mm));
-    /* features: knobs (0x02), no touch; primary input: the knob (3; 1 = touch screen, 2 = touch pad: a guess from
-     * Apple's AirPlay constants, xcertplay only uses 1) */
-    bp_set(disp, "features", bp_int(0x02));
-    bp_set(disp, "primaryInputDevice", bp_int(3));
+    /* Preserve knob-only negotiation unless Interaction explicitly enables touch. */
+    const int touch = s && s->map_started;
+    bp_set(disp, "features", bp_int(touch ? 0x0a : 0x02));
+    bp_set(disp, "primaryInputDevice", bp_int(touch ? 1 : 3));
     /* the initial UI and map appearance: automatic (0), so the iPhone follows setNightMode (see airplay_night_poll);
      * the keys ChairPlay (GPL-3.0, upstream docs/TANG21_APPEARANCE.md: car-tested there, CarPlay followed the head
      * unit's light / dark only once these were declared) sends, written here again */
@@ -942,6 +944,17 @@ static struct bp* info_plist(const struct session* s)
     bp_add(list, hid_device(HID_KNOB, "BMW iDrive Controller", KNOB_DESCRIPTOR, sizeof(KNOB_DESCRIPTOR)));
     bp_add(list, hid_device(HID_MEDIA, "BMW Media Keys", MEDIA_DESCRIPTOR, sizeof(MEDIA_DESCRIPTOR)));
     bp_add(list, hid_device(HID_PHONE, "BMW Telephony", PHONE_DESCRIPTOR, sizeof(PHONE_DESCRIPTOR)));
+    if (touch) {
+        const int x=g_opt.width-1, y=g_opt.height-1;
+        /* Digitizers / Touch Screen, one finger: tip switch, padding, LE16 X/Y. */
+        const unsigned char desc[]={
+            0x05,0x0d,0x09,0x04,0xa1,1,0x09,0x22,0xa1,2,
+            0x09,0x42,0x15,0,0x25,1,0x75,1,0x95,1,0x81,2,
+            0x75,7,0x95,1,0x81,3,0x05,1,0x75,16,0x95,1,
+            0x09,0x30,0x26,x,x>>8,0x81,2,0x09,0x31,0x26,y,y>>8,0x81,2,0xc0,0xc0
+        };
+        bp_add(list,hid_device(HID_MAP,"BMW Map Touch",desc,sizeof(desc)));
+    }
     oem_icon(d);
     return d;
 }
@@ -1140,6 +1153,10 @@ static void pair_verify(struct session* s, const struct request* q, struct respo
         pthread_mutex_lock(&g_m);
         g_cur = s;             /* the current session from now on (see g_cur) */
         pthread_mutex_unlock(&g_m);
+        if (s->map_started) {
+            flag_set(MAP_SESSION,0);
+            say("map: touch HID enabled for this session");
+        } else unlink(MAP_SESSION);
         flag_set(SESSION_FLAG, 0);
         tlv_byte(out, &at, T_STATE, 4);
         say("airplay: pair-verify done: iPhone %s, control connection encrypted from now on", id);
@@ -1493,6 +1510,14 @@ int airplay_event_backlog(void)
         r = (int)(g_cur->ev_cseq - g_cur->ev_answered);
     pthread_mutex_unlock(&g_m);
     return r;
+}
+
+long long airplay_map_session(void)
+{
+    pthread_mutex_lock(&g_m);
+    long long id = g_cur && g_cur->ev_s>=0 ? g_cur->map_started : 0;
+    pthread_mutex_unlock(&g_m);
+    return id;
 }
 
 int airplay_connected(void)
@@ -2305,6 +2330,7 @@ static void session_end(struct session* s)
         g_cur = 0;
     pthread_mutex_unlock(&g_m);
     if (current) {   /* only the session they belong to ends them (see g_cur) */
+        if (s->map_started) unlink(MAP_SESSION);
         mic_stop();
         screen_close();
         alt_close();
@@ -2422,6 +2448,7 @@ static void* listen_thread(void* arg)
             net_close(c);
             continue;
         }
+        if (!access(MAP_OPTION,F_OK)) s->map_started=ms_now();
         s->s = c;
         s->peer = peer;
         s->ev_listen = s->ev_s = s->ntp_s = s->keepalive_s = -1;

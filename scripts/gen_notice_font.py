@@ -6,7 +6,7 @@ stability notice (the first 2 minutes of a newly installed version, user 2026-12
 A file next to nbt_decoder in the slot, not a table in the program (user 2026-12-11: nbt_decoder grew by it, and it is
 only needed while a version is being checked): nbt_decoder reads it then (nbt_notice.h, notice_font_load, which
 describes the format). Needs Pillow and DejaVuSans-Bold.ttf (Debian/Ubuntu: fonts-dejavu-core; also in matplotlib's
-wheel, mpl-data/fonts/ttf). The file is checked in, so the build does not run this. Characters: ASCII 32..126.
+wheel, mpl-data/fonts/ttf). The file is checked in, so the build does not run this. Characters: ASCII 32..126, А..я, Ё and ё.
 DejaVu fonts: Bitstream Vera license (NOTICE.md).
 usage: python3 scripts/gen_notice_font.py [font.ttf] [pixel size]
 """
@@ -17,11 +17,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 font_path = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-size = int(sys.argv[2]) if len(sys.argv) > 2 else 32
+size = int(sys.argv[2]) if len(sys.argv) > 2 else 29
 font = ImageFont.truetype(font_path, size)
 ascent, descent = font.getmetrics()
 height = ascent + descent
-chars = [chr(c) for c in range(32, 127)]
+chars = [chr(c) for c in range(32, 127)] + [chr(c) for c in range(0x410, 0x450)] + list("Ёё")
 
 glyphs, data = [], bytearray()
 for ch in chars:

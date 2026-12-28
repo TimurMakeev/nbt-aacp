@@ -2459,7 +2459,8 @@ static void layout_poll(void)
  * limit sign and alert badge (decoder.speedlimit, nbt_sli.h, Rainer Tok's, discussion 56, 2026-12-14), which only the
  * main screen shows: with the Waze arrows on (decoder.screennav), CarPlay, and only while Waze guides (sn_waze_guiding:
  * nav.state is its AltScreen card), never for Apple Maps or Google Maps (owner 2026-12-15), into /fs/ram3/nbt-aa-speedlimit
- * for nbt_cluster. Twice a second at most the picture goes to a thread of its own (the decoder never waits for it), at
+ * for nbt_cluster. With phone guidance instead, the Yandex dashboard camera and its metres go to a separate file.
+ * The picture goes to a thread of its own (the decoder never waits for it), at
  * priority 8: below every thread of iDrive (HmiMain3D 9 to 12, car 2026-12-14). With the car's hardware decoder (the
  * default) there is no CPU picture:
  * - with readback (the default since 2026-12-19; off with decoder.snreadback-off in RT_DIR, nbt_sn_readback.h): the newest hardware-decoded
@@ -2474,9 +2475,74 @@ static void layout_poll(void)
  *   and at once for the one that confirms a new sign (reader.key, sn_gap_ms).
  * Nothing of it runs or is allocated without decoder.speedlimit. */
 #include "nbt_sli.h"
+#include "nbt_yandex_camera.h"
+#include "../nbt_camera_state.h"
+
+/* Reader thread only (or sn_off while idle). Require two observations before
+ * showing a camera. Never extrapolate metres from the turn or vehicle speed. */
+static struct { int last, shown; long long at; } g_camera;
+static void camera_track(int metres, long long now)
+{
+    const int confirmed = metres && g_camera.last && now >= g_camera.at &&
+        now-g_camera.at <= NBT_CAMERA_TTL_MS && metres <= g_camera.last &&
+        g_camera.last-metres <= 10+(now-g_camera.at)/16;
+    g_camera.last = metres;
+    g_camera.at = now;
+    if (confirmed) {
+        FILE *f = fopen(NBT_CAMERA_PATH ".new","w");
+        if (f) {
+            const int wrote = fprintf(f, NBT_CAMERA_FORMAT "\n",now,metres);
+            if (!fclose(f) && wrote > 0 && !rename(NBT_CAMERA_PATH ".new",NBT_CAMERA_PATH)) {
+                g_camera.shown = metres;
+                return;
+            }
+            unlink(NBT_CAMERA_PATH ".new");
+        }
+    }
+    if (g_camera.shown) unlink(NBT_CAMERA_PATH);
+    g_camera.shown = 0;
+}
+
+#include "nbt_map_buttons.h"
+static struct MapTarget g_buttons;
+static int g_map_visible;
+
+/* Only the reader writes the target. Drop it on the first miss. */
+static void map_track(int pic, const unsigned char* pixels, int w, int h, long long now)
+{
+    struct MapTarget t = {0};
+    if (pic && map_buttons(pixels,w,h,&t)) {
+        t.at = now;
+        int stable = map_fresh(&g_buttons,now) && t.w==g_buttons.w && t.h==g_buttons.h &&
+                     abs(t.x-g_buttons.x)<=3 && abs(t.plus-g_buttons.plus)<=4 && abs(t.minus-g_buttons.minus)<=4;
+        g_buttons = t;
+        if (stable) {
+            int fd=open(MAP_TARGET ".new",O_WRONLY|O_CREAT|O_TRUNC,0644);
+            if (fd>=0) {
+                int n=write(fd,&t,sizeof(t));
+                if (!close(fd) && n==(int)sizeof(t) && !rename(MAP_TARGET ".new",MAP_TARGET)) {
+                    if (!g_map_visible) say("map: buttons %d at %d/%d (%dx%d)",t.x,t.plus,t.minus,w,h);
+                    g_map_visible=1;
+                    return;
+                }
+                unlink(MAP_TARGET ".new");
+            }
+        }
+    } else {
+        g_buttons.w=0;
+        g_buttons.at=0;
+    }
+    if (g_map_visible) {
+        unlink(MAP_TARGET);
+        say("map: buttons lost");
+        g_map_visible=0;
+    }
+}
+
 enum sn_work { SN_WORK_NONE = 0, SN_WORK_CPU = 1, SN_WORK_AU = 2, SN_WORK_HW = 3 };
 static struct {
     int on;                 /* decoder.screennav, CarPlay (settings_poll) */
+    int map, map_frame;     /* map gestures, and whether this job has a new frame */
     int sign;               /* decoder.speedlimit with the reader on (settings_poll) */
     uint8_t* uv;            /* with the sign: the picture's U then V (uv_cap bytes, zeroed when allocated) */
     size_t uv_cap;
@@ -2714,6 +2780,7 @@ static int sn_decode(void)
  * session right after CarPlay would show it for nbt_cluster's 15 s); the sign's chroma freed and its file removed */
 static void sn_off(void)
 {
+    if (!g_sn.map && g_buttons.at) map_track(0,0,0,0,0);
     if (!g_sn.on) {
         if (g_sn.showing) {
             if (!sn_other())
@@ -2721,6 +2788,8 @@ static void sn_off(void)
             g_sn.showing = 0;
             say("screen-nav: off, its arrow cleared");
         }
+    }
+    if (!g_sn.on && !g_sn.map) {
         if (g_sn.uv_raw) {
             free(g_sn.uv_raw);
             g_sn.uv_raw = 0;
@@ -2728,7 +2797,8 @@ static void sn_off(void)
         }
         sn_hw_slot_clear(&g_sn.hw_slot, sn_av_unref);
     }
-    if (!g_sn.sign && g_sn.uv) {
+    if (!g_sn.sign && g_camera.last) camera_track(0,0);
+    if (!g_sn.sign && !g_sn.map && g_sn.uv) {
         free(g_sn.uv);
         g_sn.uv = 0;
         g_sn.uv_cap = 0;
@@ -2917,6 +2987,7 @@ static void* sn_thread(void* arg)
         g_sn.in_flight = 1;
         const int card = 0;   /* Waze's turn card: the AltScreen's now (nbt_carplay, cp_alt.c, 2026-12-19) */
         const int sign = g_sn.sign;
+        const int map = g_sn.map && (g_sn.work==SN_WORK_HW || g_sn.map_frame);
         const enum sn_work work = g_sn.work;
         if (g_sn.rb_reset_streak) {
             rb_st.fail_streak = 0;
@@ -2948,17 +3019,20 @@ static void* sn_thread(void* arg)
             continue;
         }
         const long long t0 = now_us();
-        /* the sign only while Waze guides (its AltScreen card in nav.state): not for Apple or Google Maps, and not
-         * without a route (before: whenever the Waze arrows were on) */
-        const int other = 0, need = sign && sn_waze_guiding();
+        /* Waze's limit reader never sees phone-guided routes. On those
+         * routes only look for the dashboard's camera card. */
+        const int waze = sign && sn_waze_guiding();
+        const int camera = sign && !waze && sn_other();
+        const int visible = map && g_win.shown==1 && !g_win.behind && access(HIDDEN_FILE,F_OK)!=0;
+        const int other = 0, need = waze || camera || visible;
         if (!need)
             prev_sig.valid = 0;
         int pic = 0, got_chroma = 0;
         if (work == SN_WORK_HW) {
             if (need && !g_quit) {
-                /* the sign needs the colour: every read the whole picture (the luma-only reads in between were the
-                 * turn card's, read off the AltScreen now) */
-                const int want_full = sign;
+                /* Fast luma returns the top half only. The camera is at
+                 * the bottom, and Waze needs chroma, so both need the full frame. */
+                const int want_full = 1;
                 pic = sn_readback_surface(rb_surf, rb_w, rb_h, want_full, &got_chroma, &rb_st);
             } else {
                 sn_hw_release_taken();
@@ -2978,7 +3052,12 @@ static void* sn_thread(void* arg)
             pic = need;
             got_chroma = pic && sign && g_sn.uv != 0;
         }
-        if (pic && got_chroma && g_sn.uv) {
+        if (map)
+            map_track(visible && pic && g_win.shown==1 && !g_win.behind,
+                      g_sn.y,g_sn.w,g_sn.h,now_ms());
+        if (camera || g_camera.last)
+            camera_track(camera && pic ? yc_read(g_sn.y,g_sn.w,g_sn.w,g_sn.h) : 0, now_ms());
+        if (waze && pic && got_chroma && g_sn.uv) {
             int alert = 0;
             const int x_aspect_q8 = (!g_carplay && g_opt.width > g_sn.w && g_sn.w > 0) ? (g_opt.width * 256) / g_sn.w : 256;
             const int speed = sli_analyze_yuv_aspect(g_sn.y, g_sn.w, g_sn.uv,
@@ -3083,8 +3162,12 @@ static void* sn_thread(void* arg)
             bytes = max_bytes = 0;
             sn_rb_stats_reset_window(&rb_st);
         }
-        g_sn.gap = sn_gap_ms(sign && g_sli.hits == 1 && g_sli.cand != g_sli.limit, work == SN_WORK_AU && g_sn.gap,
+        g_sn.gap = sn_gap_ms((waze && g_sli.hits == 1 && g_sli.cand != g_sli.limit) ||
+                             (camera && g_camera.last && !g_camera.shown), work == SN_WORK_AU && g_sn.gap,
                              sn_readback_active());   /* still busy: uv and g_sli are the thread's */
+        /* The normal non-readback interval is longer than a valid target.
+         * Never request extra keyframes just for gestures. */
+        if (map && g_sn.gap>500) g_sn.gap=500;
         if (!g_sn.gap)
             close(open("/fs/ram3/nbt-aa-native/reader.key", O_WRONLY | O_CREAT, 0644));   /* nbt_carplay's cp_screen */
         pthread_mutex_lock(&g_sn.lock);
@@ -3109,7 +3192,7 @@ static void* sn_thread(void* arg)
 static void sn_post_hw(const AVFrame* f)
 {
     const long long now = now_ms();
-    if (!g_sn.sign || now - g_sn.at < g_sn.gap || g_sn.thread < 0)
+    if ((!g_sn.sign && !g_sn.map) || now - g_sn.at < g_sn.gap || g_sn.thread < 0)
         return;
     const int handle = (int)(intptr_t)f->data[3];
     if (handle < 1 || handle > HW_HANDLES || !g_hw.surf[handle])
@@ -3153,7 +3236,7 @@ static void sn_post(const AVFrame* f, const uint8_t* au, size_t n)
 {
     const long long now = now_ms();
     const int fresh = f || au;
-    if (!g_sn.sign || now - g_sn.at < (fresh || g_sn.gap > 1000 ? g_sn.gap : 1000) ||
+    if ((!g_sn.sign && !(fresh && g_sn.map)) || now - g_sn.at < (fresh || g_sn.gap > 1000 ? g_sn.gap : 1000) ||
         (fresh ? g_sn.thread < 0 : g_sn.thread <= 0) ||
         (!fresh && (now - g_win.last_picture > 60000 || g_hw.active || g_sn.dec || g_win.shown != 1)))
         return;   /* --hw: key frames or surface frames arrive on their own, and re-reading g_sn.y would agree with
@@ -3171,11 +3254,12 @@ static void sn_post(const AVFrame* f, const uint8_t* au, size_t n)
         g_sn.y_cap = (g_sn.y = (uint8_t*)malloc(need)) ? need : 0;
     }
     if (!g_sn.busy && g_sn.y) {
-        if (g_sn.sign && g_sn.uv_cap < g_sn.y_cap / 2) {   /* zeroed: an old luma read again has no red */
+        if ((g_sn.sign || g_sn.map) && g_sn.uv_cap < g_sn.y_cap / 2) {   /* zeroed: an old luma read again has no red */
             free(g_sn.uv);
             g_sn.uv_cap = (g_sn.uv = (uint8_t*)calloc(g_sn.y_cap / 2, 1)) ? g_sn.y_cap / 2 : 0;
         }
         g_sn.au_n = 0;
+        g_sn.map_frame = fresh;
         if (f) {
             sn_luma(f);
             g_sn.work = SN_WORK_CPU;
@@ -3221,17 +3305,20 @@ static void settings_poll(long long now)
         say("screen-nav %s", sn_on ? "on" : "off");
     static int said;
     const int sign_flag = access(RT_DIR "/decoder.speedlimit", F_OK) == 0 && access(RT_DIR "/cluster-nav-off", F_OK) != 0;
-    const int sign = sign_flag && sn_on;   /* Waze's only: Apple and Google Maps keep their own guidance */
+    const int sign = sign_flag && sn_on;   /* Waze limit or dashboard camera, with guidance */
     if (sign_flag && !sign && !said) {
         said = 1;
-        say("speed sign: only for Waze, with \"Show Waze arrows from the CarPlay picture\"");
+        say("phone signs: require CarPlay with cluster navigation");
     }
     if (sign != g_sn.sign)
         say("speed limit sign %s", sign ? "on" : "off");
-    sn_readback_poll(sign);
+    const int map = g_carplay && access(MAP_OPTION,F_OK)==0 && access(MAP_SESSION,F_OK)==0;
+    if (map != g_sn.map) say("map: reader %s",map ? "on" : "off");
+    sn_readback_poll(sign || map);
     g_sn.sign = sign;
     g_sn.on = sn_on;
     pthread_mutex_lock(&g_sn.lock);
+    g_sn.map = map;
     if (!g_sn.busy)
         sn_off();
     pthread_mutex_unlock(&g_sn.lock);
@@ -3839,6 +3926,22 @@ static int camera_coming(long long now)
 }
 
 static void window_policy_locked(void);
+/* Publish first frame, loss and EOF to the native connection page. */
+static void connection_picture(int available)
+{
+    static int published = -1;
+    const char* const missing = "/fs/ram3/nbt-aa-no-picture";
+    if (published == available || g_opt.bench) return;
+    if (available) {
+        if (unlink(missing) && errno != ENOENT) return;
+    } else {
+        const int fd = open(missing, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd < 0) return;
+        close(fd);
+    }
+    published = available;
+}
+
 static void window_policy(void)
 {
     const int ui = ui_lock();
@@ -3867,6 +3970,7 @@ static void window_policy_locked(void)
         if (!g_win.stale_said)
             say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
         g_win.stale_said = 1;
+        connection_picture(0);
         show = 0;
     }
     if (show)
@@ -4237,6 +4341,7 @@ static void stream_back(void)
     window_set(0);
     g_win.shown = 0;
     g_win.last_picture = 0;
+    connection_picture(0);
     car_release(2);
     g_handed_back = 1;
     g_hw.active = 0;
@@ -4272,7 +4377,11 @@ static int side_camera(void)
     }
     if (page && g_bmw_video && now_ms() - g_win.away_at < 3000)
         return 1;
-    if (page)
+    /* A focused connection page needs a decoded frame before it can enter
+     * fullscreen. Resume decoding only, with the window and keys still hidden.
+     * Unlike the foreground page, never time out an open BMW stream here. */
+    if (page || (g_bmw_heard && access("/fs/ram3/nbt-aa-connecting", F_OK) == 0 &&
+                 !sn_cp_camera() && !g_bmw_video))
         g_side = 0;
     return 0;
 }
@@ -4362,6 +4471,7 @@ static void picture_out(const AVFrame* f)
             ++g_stat.errors;
             return;
         }
+        connection_picture(1);
         p->surface = g_hw.surf[handle];
         p->number = g_stat.total;
         post_picture(f->width > 0 ? f->width : g_car.w, f->height > 0 ? f->height : g_car.h);
@@ -4395,6 +4505,7 @@ static void picture_out(const AVFrame* f)
     if (g_win.last_picture && now - g_win.last_picture >= 1000)
         say("decoder: %lld ms without a picture%s", now - g_win.last_picture, g_win.stale_said ? ", shown again" : "");
     g_win.last_picture = now;
+    connection_picture(1);
     g_win.stale_said = 0;
     struct picture* p = &g_box.pic[g_box.writing];
     to_nv12(f, p);
@@ -4429,8 +4540,15 @@ static void nal_unit(const uint8_t* nal, size_t len)
         return;
     const int type = nal[head] & 0x1f;
     if (type == 12) {   /* filler; with nothing after its header, the phone's keep-alive (CP_ALIVE) */
-        if (len == head + 1 && nal[head] == (uint8_t)CP_ALIVE[4])
+        if (len == head + 1 && nal[head] == (uint8_t)CP_ALIVE[4]) {
             g_win.last_alive = now_ms();
+            /* As in window_policy_locked, a keep-alive renews a still
+             * picture, never the first frame or a released stream. */
+            if (g_win.last_picture) {
+                connection_picture(1);
+                g_win.stale_said = 0;
+            }
+        }
         return;
     }
     const int mark = len == head + 1 && nal[head] == (uint8_t)SN_MARK[4];
@@ -4637,6 +4755,7 @@ static int run(void)
         boot_picture();
     }
 
+    connection_picture(0);
     for (;;) {
         if (g_opt.ready) {
             const int r = open(g_opt.ready, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -4675,6 +4794,7 @@ static int run(void)
         }
         const long long t0 = now_ms();
         const int end = read_session(fd);
+        connection_picture(0);
         close(fd);
         if (g_opt.bench) {
             const double secs = (now_ms() - t0) / 1000.0;

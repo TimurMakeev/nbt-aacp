@@ -1,0 +1,63 @@
+--- a/console_runtime.py
++++ b/console_runtime.py
+@@ -441,2 +441,6 @@
+                             print('Unknown controller key.',flush=True)
++                        elif key=='option' and (logs/'demo.txt').exists() and (logs/'demo.txt').read_bytes().split()[::2]==[b'4',b'1']:
++                            # The native Option hook resolves Home, which is inactive over CarPlay.
++                            # Use a separate mailbox so a phone state change cannot be overwritten.
++                            send_guest('echo option > /fs/ram3/demo-options')
+                         else:
+--- a/NbtAndroidAuto.xml
++++ b/NbtAndroidAuto.xml
+@@ -18,2 +18,9 @@
+       <hmiAction id="704" target="40"/>
++      <!-- VM only. The Home option handler cannot run inside a TerminalUI. -->
++      <combinedAction id="9170">
++        <actions>
++          <raAction id="9171"/>
++          <hmiAction id="9172" target="40"/>
++        </actions>
++      </combinedAction>
+       <!-- the TerminalUI hold state's action (controller events it takes) -->
+@@ -144,3 +151,2 @@
+       <textIdModel id="761" textId="8136" preinst="false"/>
+-      <textIdModel id="762" textId="8139" preinst="false"/>
+       <textIdModel id="763" textId="8138" preinst="false"/>
+@@ -216,3 +222,3 @@
+       <raListModel id="4121" modelType="Language"/>
+-      <raListModel id="4128" modelType="Choice"/>
++      <raListModel id="4128" modelType="Tick"/>
+       <textIdModel id="6008" textId="238" preinst="false"/>
+@@ -228,3 +234,4 @@
+       <textIdModel id="6021" textId="251" preinst="false"/>
+-      <textIdModel id="6022" textId="252" preinst="false"/>
++      <textIdModel id="6022" textId="8143" preinst="false"/>
++      <textIdModel id="6091" textId="8144" preinst="false"/>
+       <textIdModel id="6027" textId="257" preinst="false"/>
+@@ -257,3 +264,4 @@
+       <textIdModel id="6052" textId="282" preinst="false"/>
+-      <textIdModel id="6053" textId="252" preinst="false"/>
++      <textIdModel id="6053" textId="8143" preinst="false"/>
++      <textIdModel id="6092" textId="8144" preinst="false"/>
+       <textIdModel id="6054" textId="284" preinst="false"/>
+@@ -334,2 +342,3 @@
+       <actionEvent id="9077" action="9074"/>
++      <actionEvent id="9173" action="9170"/>
+     </events>
+@@ -351,5 +360,2 @@
+           <button id="9079" action="704" model="758" text="Settings"/>
+-          <label id="849" model="762" text="BACK: Return to iDrive">
+-            <properties><property id="1" value="false"/><property id="2" value="false"/></properties>
+-          </label>
+         </components>
+@@ -429,4 +435,5 @@
+         <components>
+-          <list id="4127" model="4128" action="4129"/>
++          <list id="4127" model="4128" action="4129"><properties><property id="6" value="41,*"/></properties></list>
+           <label id="5013" model="6022" text="Reboot head unit for changes to take effect."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
++          <label id="5091" model="6091" text=""><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+         </components>
+@@ -502,2 +509,3 @@
+           <label id="5057" model="6053" text="Reboot head unit for changes to take effect."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
++          <label id="5092" model="6092" text=""><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+         </components>

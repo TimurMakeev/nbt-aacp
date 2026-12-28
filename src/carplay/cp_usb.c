@@ -256,20 +256,36 @@ static int end_ipod_handlers(unsigned bus, unsigned devno)
     pid_t pids[8];
     int n = 0, i, t;
     if (!f) {
-        say("usb: pidin did not run");
+        int err = errno;
+        say("usb: pidin did not run: %s (errno %d)", strerror(err), err);
         return 0;
     }
     while (fgets(line, sizeof(line), f) && n < 8) {
         unsigned pid, b, d;
-        if (!strstr(line, "-dipod") || sscanf(line, "%u", &pid) != 1 || !number_after(line, "busno=", &b) ||
-            !number_after(line, "devno=", &d) || b != bus || d != devno || (pid_t)pid == getpid())
+        char path[256];
+        const char* name;
+        if (sscanf(line, "%u %255s", &pid, path) != 2 || (pid_t)pid <= 1 || (pid_t)pid == getpid())
             continue;
-        line[strcspn(line, "\n")] = 0;
-        say("usb: ending the car's iPod handler: %.160s", line);
+        name = strrchr(path, '/');
+        name = name ? name + 1 : path;
+        if ((strcmp(name, "io-fs-media") && strcmp(name, "io-audio")) || !strstr(line, "-dipod") ||
+            !number_after(line, "busno=", &b) || !number_after(line, "devno=", &d) || b != bus || d != devno)
+            continue;
         pids[n++] = (pid_t)pid;
-        kill((pid_t)pid, SIGTERM);
     }
-    pclose(f);
+    int status = pclose(f);
+    if (status != 0) {
+        if (status < 0)
+            say("usb: waiting for pidin failed: %s", strerror(errno));
+        else
+            say("usb: pidin failed (wait status %d)", status);
+        return 0;
+    }
+    say("usb: pidin found %d iPod handlers for bus %u device %u", n, bus, devno);
+    for (i = 0; i < n; ++i) {
+        say("usb: ending the car's iPod handler: pid %d", (int)pids[i]);
+        kill(pids[i], SIGTERM);
+    }
     /* up to 1 s, then SIGKILL. Car logs to 2026-12-14 (5 cars): io-fs-media never ended on SIGTERM (17 of 17, the
      * whole 3 s that were waited before); io-audio ended by itself within 0.82 s whenever it did */
     for (t = 0; t < 10 && n; ++t) {

@@ -3,6 +3,8 @@ Usage: python make_aa_entry_resources.py <output-dir>   (libNbtAndroidAuto.so is
 Text ids 2..9 are the status lines (50..56, 230..: the settings pages; checkbox texts are in the XML) the plugin switches between (aa_entry_plugin.cpp kTxt*)."""
 from pathlib import Path
 import shutil
+import json
+from ru import RUSSIAN
 import sys
 import zipfile
 import xml.etree.ElementTree as ET
@@ -131,6 +133,7 @@ GERMAN = {
     300: 'Deinstallieren',
     301: 'CarPlay / Android Auto entfernen?',
     302: 'Deinstallation konnte nicht vorgemerkt werden',
+    303: '(keine Einträge)',
 }
 ENGLISH = {
     1: 'CarPlay / Android Auto',
@@ -268,19 +271,43 @@ for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke')):
 HOLD_PAD = 30   # 20 until 2026-12-04 (car: "Device connected" lost its "Devi")
 HOLD_FIRST = 70
 HOLD_STATUS = (2, 3, 4, 5, 6, 7, 8, 9, 46)
-for texts in (GERMAN, ENGLISH):
+for texts in (GERMAN, ENGLISH, RUSSIAN):
     for i, base in enumerate(HOLD_STATUS):
         texts[HOLD_FIRST + i] = ' ' * HOLD_PAD + texts[base].strip() if texts[base].strip() else texts[base]
     # the two lines under the status, where the settings are (user 2026-12-04): "Press OPTION for" (67), then
     # "Settings." (79; 68 / 69 kept as aliases); under them what a long BACK does (109 / 110, user 2026-12-06); padded alike
     for i in (67, 68, 69, 79, 109, 110):
         texts[i] = ' ' * HOLD_PAD + texts[i]
+GERMAN[8136], ENGLISH[8136], RUSSIAN[8136] = 'Warte auf Verbindung', 'Waiting for connection', 'Ожидание подключения'
+GERMAN[8137], ENGLISH[8137], RUSSIAN[8137] = 'iPhone nicht verbunden', 'iPhone disconnected', 'iPhone не подключён'
+GERMAN[8142], ENGLISH[8142], RUSSIAN[8142] = 'CarPlay / Android Auto Einstellungen', 'CarPlay / Android Auto settings', 'Настройки CarPlay / Android Auto'
+# Non-selectable NBT labels are single-line. Keep both parts within one row.
+GERMAN[8143], ENGLISH[8143], RUSSIAN[8143] = 'Zum Übernehmen der Änderungen', 'Reboot the head unit', 'Для применения изменений'
+GERMAN[8144], ENGLISH[8144], RUSSIAN[8144] = 'NBT neu starten.', 'to apply the changes.', 'перезагрузите NBT.'
+for texts in (GERMAN, ENGLISH, RUSSIAN):
+    texts[8138] = ' ' * 30 + texts[8136]
+for box in ET.parse(source / 'NbtAndroidAuto.xml').iter('checkbox'):
+    key = int(box.attrib['textModel'])
+    if key in RUSSIAN:
+        ENGLISH[key] = GERMAN[key] = box.attrib['text']
+# Keep the raw step file and logs language independent. The TextDB captions
+# fit one line of the native connection pane.
+for line in (source / 'connection_steps.inc').read_text(encoding='utf-8').splitlines():
+    if not line.startswith('STEP('):
+        continue
+    key, raw, en, ru = json.loads('[' + line[5:-1] + ']')
+    if key in ENGLISH or key in GERMAN or key in RUSSIAN or max(len(en), len(ru)) > 30:
+        raise ValueError(f'Invalid connection caption {key}: {raw}')
+    ENGLISH[key] = GERMAN[key] = en
+    RUSSIAN[key] = ru
+if RUSSIAN.keys() != ENGLISH.keys():
+    raise ValueError(f'Check Russian text IDs: {RUSSIAN.keys() ^ ENGLISH.keys()}')
 languages = ['de', 'en-UK', 'en-US', 'es-US', 'es-ES', 'fr-FR', 'fr-CA', 'it', 'pt', 'ru']
 with zipfile.ZipFile(output / 'NbtAndroidAuto_ALL_Texts.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
     for language in languages:
-        texts = GERMAN if language == 'de' else ENGLISH
+        texts = {'de': GERMAN, 'ru': RUSSIAN}.get(language, ENGLISH)
         body = '100000=' + language + '\n' + ''.join('%d=%s\n' % (k, v) for k, v in sorted(texts.items()))
         archive.writestr(language + '.txt', body)
-with zipfile.ZipFile(output / 'NbtAndroidAuto_ALL_Images.zip', 'w'):
-    pass
+with zipfile.ZipFile(output / 'NbtAndroidAuto_ALL_Images.zip', 'w', zipfile.ZIP_DEFLATED) as archive:
+    archive.write(source/'connection-keys.png', '55002.png')
 print('Local package resources created:', output)

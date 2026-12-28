@@ -123,12 +123,14 @@
 #include "log_stamp.hpp"
 #include "call_after_ring.hpp"
 #include "panel_keys.hpp"
+#include "../../idrive/multimedia_entry.hpp"
 #include "source_restore.hpp"
 #include "motion_feed.hpp"
 #include "bt_start.hpp"
 #include "ctrl_sources.hpp"
 #include "bt_user.hpp"
 #include "touchpad.hpp"
+#include "../../map_state.h"
 #include "../nbt_devices.h"
 #define printf stamped
 
@@ -208,10 +210,37 @@ void onC20(const nbt::most::View& m, void*) {
 
 // --- the pad on top of the controller (touchpad.hpp): turns, tilts and the push, on our page with a session running, when
 // "Use controller touchpad" is ticked (Interaction: the package's touchpad, looked at each time the page is shown) ---
-volatile bool g_padOn = false, g_padUsed = false;
+enum { PadOff, PadKeys, PadMap };
+static int g_padMode;
+static volatile bool g_padUsed = false;
+
+bool flagHas(const char* path);
+static bool mapReady(long long now) {
+    if (!flagHas(MAP_SESSION) || access(MAP_OPTION,F_OK)) return false;
+    FILE* f = fopen(MAP_TARGET,"rb");
+    if (!f) return false;
+    MapTarget target;
+    const bool ready = fread(&target,1,sizeof(target),f)==sizeof(target) && map_fresh(&target,now);
+    fclose(f);
+    return ready;
+}
+
+// C43 contains an actual gesture. C44's two points are consecutive samples.
+static void onMapPad(const nbt::most::View& m) {
+    if (__atomic_load_n(&g_padMode,__ATOMIC_ACQUIRE)!=PadMap || !m.data || m.len!=11 || m.src==g_selfDev) return;
+    const uint8_t* d=m.data;
+    if ((d[0]!=3 && d[0]!=5 && d[0]!=6) || d[6]>14 || d[9]>3) return;
+    char line[64];
+    int n=snprintf(line,sizeof(line),"G %d %d %d %d %d %d %lld\n",d[0],d[5],d[1]*256+d[2],
+                   d[3]*256+d[4],d[7],d[10],nowMs());
+    if (n>0 && n<(int)sizeof(line)) {
+        g_padUsed=true;
+        forward(line,(size_t)n);
+    }
+}
 void onPad(const nbt::most::View& m) {   // callback thread
     static nbt::Touchpad pad;
-    if (!g_padOn) return;
+    if (__atomic_load_n(&g_padMode,__ATOMIC_ACQUIRE)!=PadKeys) return;
     g_padUsed = true;
     const nbt::Touchpad::Out o = pad.feed(m.data, m.data ? m.len : 0, nowMs());
     if (o.missed) printf("[Pad] the touch before this one: %d sideways, too short for a tilt\n", o.missed);
@@ -223,7 +252,6 @@ void onPad(const nbt::most::View& m) {   // callback thread
     printf("[Pad->AA] turn %d key %d\n", o.turn, o.key);
     forward(line, (size_t)n);
 }
-bool flagHas(const char* path);
 // main thread, every loop: "pad on" as our page comes to the front, again 1.5 s later (iDrive switches the pad off as a
 // touch screen of its own goes), then every 20 s without a finger on it
 void padIfNeeded(nbt::most::Client& most) {
@@ -232,12 +260,23 @@ void padIfNeeded(nbt::most::Client& most) {
     static int sent = 0;
     static uint8_t counter = 0;
     const bool now = !flagHas("/fs/ram3/nbt-aa-hidden") && sessionRunning();
-    if (now != shown) {
-        shown = now;
-        g_padOn = now && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/touchpad", F_OK) == 0;
-        next = sent = 0;
+    static bool keys=false;
+    static long long poll=0;
+    int mode=__atomic_load_n(&g_padMode,__ATOMIC_RELAXED);
+    if (now!=shown || (now && nowMs()>=poll)) {
+        if (now!=shown) keys=now && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/touchpad",F_OK)==0;
+        shown=now;
+        poll=nowMs()+200;
+        const int wanted=now && mapReady(nowMs()) ? PadMap : keys ? PadKeys : PadOff;
+        if (mode!=wanted) {
+            mode=wanted;
+            __atomic_store_n(&g_padMode,mode,__ATOMIC_RELEASE);
+            next=sent=0;
+            g_padUsed=false;
+            printf("[Pad] mode %d (0 off, 1 keys, 2 map)\n",mode);
+        }
     }
-    if (!g_padOn || !g_selfDev) return;
+    if (!mode || !g_selfDev) return;
     if (g_padUsed && sent > 1) next = nowMs() + 20000;
     g_padUsed = false;
     if (nowMs() < next) return;
@@ -246,6 +285,7 @@ void padIfNeeded(nbt::most::Client& most) {
     m.dst = 0x3002; m.src = g_selfDev; m.fblock = 0xE5; m.inst = 0x01; m.fkt = 0xC41; m.opType = 0x0;
     uint8_t d[8];
     nbt::Touchpad::onMessage(d, counter);
+    if (mode==PadMap) { d[1]=0; d[6]=0xB5; } // HmiMain3D gesture-only request, no handwriting
     m.data.assign(d, d + 8);
     const bool ok = most.send(m);
     if (++sent <= 2) printf("[Pad] on (E5/01 C41 to 3002): %s\n", ok ? "sent" : "FAILED");
@@ -267,6 +307,7 @@ void onE5(const nbt::most::View& m, void* user) {
     }
     if (m.inst == 0x01 && m.fkt == 0xC20 && m.op == 0xC) onC20(m, user);
     if (m.inst == 0x01 && m.fkt == 0xC44 && m.op == 0xC) onPad(m);
+    if (m.inst == 0x01 && m.fkt == 0xC43 && m.op == 0xC) onMapPad(m);
 }
 
 uint8_t nextCounter(uint8_t c) { c = (uint8_t)(c + 1); return c == 0xFF ? 0 : c; }   // 0xFF = "ignore" (firmware)
@@ -1716,6 +1757,8 @@ void onScrStatus(const nbt::most::View& m, void*) {
     if (m.op != 0xC || m.fkt != 0x200 || m.len < 4) return;
     const unsigned state = (unsigned)(m.data[2] << 8 | m.data[3]);
     pthread_mutex_lock(&g_scrMx);
+    if (!g_scrKnown || (state == multimedia::kMainMenu) != (g_scr == multimedia::kMainMenu))
+        multimedia::publish(state == multimedia::kMainMenu);
     if (!g_scrKnown || state != g_scr) ++g_scrChanges;
     g_scrKnown = true;
     g_scr = state;
@@ -1723,7 +1766,14 @@ void onScrStatus(const nbt::most::View& m, void*) {
 }
 // main thread: the notification registration and the Get, when the link (again) is up
 void screenIfNeeded(nbt::most::Client& most) {
-    if (most.state() != nbt::most::kUp) { pthread_mutex_lock(&g_scrMx); g_scrAsk = true; pthread_mutex_unlock(&g_scrMx); return; }
+    if (most.state() != nbt::most::kUp) {
+        pthread_mutex_lock(&g_scrMx);
+        if (g_scrKnown) unlink(multimedia::kContext);
+        g_scrKnown = false;
+        g_scrAsk = true;
+        pthread_mutex_unlock(&g_scrMx);
+        return;
+    }
     pthread_mutex_lock(&g_scrMx);
     const bool ask = g_scrAsk && g_scrAddr && g_selfDev;
     const unsigned addr = g_scrAddr, inst = g_scrInst;
@@ -3896,6 +3946,9 @@ kombi::Info phone(kombi::Info i) {
     return i;
 }
 
+// Use one iDrive locale per list. Caller names and media metadata come from the phone.
+bool clusterRussian() { return access("/fs/ram3/nbt-aa-cluster-ru", F_OK) == 0; }
+
 // --- phone ---
 void phoneList(bool favs) {
     const char* const path = favs ? "/fs/ram3/nbt-cp-favourites" : "/fs/ram3/nbt-cp-recents";
@@ -3912,42 +3965,51 @@ void phoneList(bool favs) {
                 f[1].empty() ? std::string("-") : "dial " + f[1]);
     }
     if (g_cur.rows.empty()) {   // the iPhone sent no list (car 2026-12-03: none came): what works without one
-        addText("Redial", "redial");
-        addText("Phone app", "phoneapp");
-        addText(favs ? (have ? "No favourites" : "Favourites not available")
-                     : (have ? "No recent calls" : "Recent calls not available"), "");
+        const bool ru = clusterRussian();
+        addText(ru ? "Повторный набор" : "Redial", "redial");
+        addText(ru ? "Телефон" : "Phone app", "phoneapp");
+        if (favs)
+            addText(ru ? (have ? "Избранное пусто" : "Избранное недоступно")
+                       : (have ? "No favourites" : "Favourites not available"), "");
+        else
+            addText(ru ? (have ? "Нет недавних вызовов" : "Список недоступен")
+                       : (have ? "No recent calls" : "Recent calls not available"), "");
     }
     g_cur.focus = 1;
 }
-std::string callName() {
+std::string callName(bool ru) {
     if (!g_call.name.empty()) return g_call.name;
-    return g_call.number.empty() ? "Unknown number" : g_call.number;
+    return g_call.number.empty() ? (ru ? "Неизвестный номер" : "Unknown number") : g_call.number;
 }
 void ringList() {
+    const bool ru = clusterRussian();
     begin(kRing, phone(kombi::callInfo(2)), 0);
-    addText(callName(), "");
-    addText("Accept", "accept");
-    addText("Reject", "reject");
+    addText(callName(ru), "");
+    addText(ru ? "Принять" : "Accept", "accept");
+    addText(ru ? "Отклонить" : "Reject", "reject");
     g_cur.focus = 2;
 }
 void dialList() {
+    const bool ru = clusterRussian();
     begin(kDial, phone(kombi::callInfo(3)), 0);
-    addText(callName(), "");
-    addText("Dialling number\xe2\x80\xa6", "");
-    addText("Hang up", "hangup");
+    addText(callName(ru), "");
+    addText(ru ? "Набор номера…" : "Dialling number\xe2\x80\xa6", "");
+    addText(ru ? "Завершить" : "Hang up", "hangup");
     g_cur.focus = 3;
 }
 void callList() {
+    const bool ru = clusterRussian();
     begin(kCall, phone(kombi::callInfo(3)), kTimeoutMs);
     if (!g_call.name.empty()) addText(g_call.name, "");
-    if (!g_call.number.empty() || g_call.name.empty()) addText(g_call.number.empty() ? callName() : g_call.number, "");
-    addText("Hang up", "hangup");
+    if (!g_call.number.empty() || g_call.name.empty()) addText(g_call.number.empty() ? callName(ru) : g_call.number, "");
+    addText(ru ? "Завершить" : "Hang up", "hangup");
     g_cur.focus = (unsigned)g_cur.rows.size();
 }
 void endedList() {
+    const bool ru = clusterRussian();
     begin(kEnded, phone(kombi::callInfo(1)), kEndedMs);
-    addText(callName(), "");
-    addText("Call ended", "");
+    addText(callName(ru), "");
+    addText(ru ? "Вызов завершён" : "Call ended", "");
 }
 // a command for the iPhone (nbt_carplay, cp_iap2.c)
 void command(const std::string& c) {
@@ -4024,22 +4086,24 @@ void overlaySet(int mode) {
 }
 void menuList(unsigned focus) {
     begin(kMenu, kombi::stationListInfo(), kTimeoutMs);
-    std::string avg = "Start average";   // the texts: user 2026-12-03
+    const bool ru = clusterRussian();
+    std::string avg = ru ? "Замер средней скорости" : "Start average";   // the texts: user 2026-12-03
     if (access("/fs/ram3/nbt-aa-avgspeed", F_OK) == 0) {
         std::string v;   // nbt_decoder: the average so far, once a second ("--" before the first second)
         readText("/fs/ram3/nbt-aa-avgspeed-now", v);
         v = split(v, '\n')[0];
         char b[16] = "--";
         if (!v.empty() && v[0] != '-') snprintf(b, sizeof(b), "%.0f", atof(v.c_str()));
-        avg = std::string("Average ") + b + " km/h";
+        avg = std::string(ru ? "Средняя " : "Average ") + b + (ru ? " км/ч" : " km/h");
     }
     add(kombi::stationRow(avg), "avg");
-    add(kombi::stationRow("Trip"), "mode 0");
-    add(kombi::stationRow("Vehicle"), "mode 1");
-    add(kombi::stationRow("Hidden"), "mode 2");
-    add(kombi::stationRow("Large"), "mode 3");
+    add(kombi::stationRow(ru ? "Поездка" : "Trip"), "mode 0");
+    add(kombi::stationRow(ru ? "Автомобиль" : "Vehicle"), "mode 1");
+    add(kombi::stationRow(ru ? "Скрыть" : "Hidden"), "mode 2");
+    add(kombi::stationRow(ru ? "Крупный виджет" : "Large"), "mode 3");
     const bool alt = access(rt("decoder.altoverlay").c_str(), F_OK) == 0;
-    add(kombi::stationRow(alt ? "Alt. position: on" : "Alt. position: off"), "alt");
+    add(kombi::stationRow(ru ? (alt ? "Смещение вкл." : "Смещение выкл.")
+                             : (alt ? "Alt. position: on" : "Alt. position: off")), "alt");
     g_cur.active = 2 + overlayMode();
     g_cur.focus = focus ? focus : 1;
 }
@@ -4482,6 +4546,7 @@ int main(int argc, char** argv) {
         g_motionOn = false;
         printf("[Motion] no message tap: no wheel counters or yaw rate for CarPlay\n");
     }
+    if (!trace) unlink(multimedia::kContext);
     // iDrive's current screen, for the redirected keys (see g_scr)
     if (!trace && (!most.addRoute(0xCF, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onScrStatus, NULL) ||
                    !most.setInfoTap(&onScrInfo, NULL)))
@@ -4597,6 +4662,7 @@ int main(int argc, char** argv) {
     if (subscribed) { sourceNotification(most, false); usleep(200000); }
     if (trace && g_notify_n) { notifyAll(most, false); usleep(200000); }
     if (!trace) { kl::finish(most); usleep(200000); }
+    if (!trace) unlink(multimedia::kContext);
     printf("nbt_knob: end forwarded=%u dropped=%u\n", g_sent, g_dropped);
     fflush(stdout);
     _exit(0);   // the DSI library threads are not joined; leave without running their destructors
