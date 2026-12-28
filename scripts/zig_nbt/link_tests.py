@@ -1,4 +1,4 @@
-"""Link and audit RU.26 video, Android Auto, HMI, controller and web components."""
+"""Link and audit NBT video, Android Auto, HMI, controller and web components."""
 import argparse
 import hashlib
 import json
@@ -51,7 +51,7 @@ def main():
     base=Path('build/zig-nbt').resolve()
     work=args.folder.resolve()
     if work.parent!=base:
-        raise SystemExit('Use the output directory from scripts/zig_ru6.py')
+        raise SystemExit('Use the output directory from scripts/zig_nbt_build.py')
     os.environ['ZIG_GLOBAL_CACHE_DIR']=str(base/'cache')
     libs=Path('local/emu6/lib')
     out = work/'programs'
@@ -92,7 +92,7 @@ def main():
         libs_cp = ['lwip','monocypher','opus','faad','avcodec','avutil','mbedtls','mbedx509','mbedcrypto']
         objects = group('carplay')
         if any('mirror' in path.name for path in objects):
-            raise ValueError('Recompile the RU.26 CarPlay group without mirroring')
+            raise ValueError('Recompile the NBT CarPlay group without mirroring')
         link('nbt_carplay',obj('read_pipe'),*objects,
              *(work/('lib'+lib+'.a') for lib in libs_cp),usb,libs/'libsocket.so.3')
         _, imports, _ = imports22.metadata(out/'nbt_carplay')

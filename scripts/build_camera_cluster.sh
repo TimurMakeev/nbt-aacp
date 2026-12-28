@@ -1,5 +1,5 @@
 #!/bin/bash
-# Optional RU.26 step after zig_nbt/link_tests.py --imports, before package_ru26.py.
+# Optional NBT step after zig_nbt/link_tests.py --imports, before package_nbt.py.
 # Run from the repository root with the same Zig and Python environment.
 # bash scripts/build_camera_cluster.sh <zig work directory> <original payload/slot/nbt_cluster>
 set -eu
@@ -10,7 +10,7 @@ test -f "$stock"
 tmp=$(mktemp -d "$old/camera.XXXXXXXX")
 libcxx=$(python3 -c 'from pathlib import Path; import shutil; print(Path(shutil.which("zig")).resolve().parent/"lib/libcxx/include")')
 python3 - "$stock" "$tmp" <<'PYTHON'
-"""Retain the local RU.26 fallback arrow resources when rebuilding nbt_cluster."""
+"""Retain the local NBT fallback arrow resources when rebuilding nbt_cluster."""
 import sys,struct
 from pathlib import Path
 from elftools.elf.elffile import ELFFile

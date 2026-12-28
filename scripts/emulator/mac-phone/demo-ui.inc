@@ -28,7 +28,7 @@
     connectButton.title=active?@"Отключить":@"Подключить";
     lossButton.title=phase==5?@"Вернуть связь":@"Потерять связь";
     autoButton.title=cycle?@"Стоп":@"Автотест";
-    projectionButton.title=phase==4?@"Открыть CarPlay":@"RU.26";
+    projectionButton.title=phase==4?@"Открыть CarPlay":@"AACP";
     projectionButton.enabled=ready && (phase!=4 || (can && !showMap));
     connectButton.enabled=can;
     lossButton.enabled=can&&(phase==4||phase==5);

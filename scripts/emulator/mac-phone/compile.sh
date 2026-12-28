@@ -6,7 +6,7 @@ zig=$(command -v zig)
 libcxx=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parent / "lib/libcxx/include")' "$zig")
 lifetime=("$old"/plugin-*-plugin_lifetime.o)
 if [[ ! -d "$libcxx" || ! -d "$old/import-index" || ${#lifetime[@]} != 1 || ! -f "${lifetime[0]}" ]]; then
-    echo "Expected Zig with libc++ and one RU.26 build directory with --imports" >&2
+    echo "Expected Zig with libc++ and one NBT build directory with --imports" >&2
     exit 1
 fi
 export ZIG_GLOBAL_CACHE_DIR="$PWD/zig-cache"

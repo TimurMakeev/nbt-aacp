@@ -1,42 +1,60 @@
-# BMW NBT · CarPlay и Android Auto · RU.26
+# BMW NBT · CarPlay & Android Auto
 
-**RU.26** — русскоязычная модификация [valinet/nbt-aacp](https://github.com/valinet/nbt-aacp) для штатной BMW NBT с iDrive 4. За основу взяли тестовую сборку №176 и сохранили исправления из №174. Это независимый форк.
+**English** · [Русский](README.ru.md) · **[Download 176.1](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.1)** · [Compatibility](#compatibility) · [Installation](#install)
 
-**[Скачать RU.26 №176 для Windows и macOS](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176)** · [Совместимость](#compatibility) · [Установка](#install) · [Сборка и тесты](RU.md)
+This independent fork of [valinet/nbt-aacp](https://github.com/valinet/nbt-aacp) integrates phone projection with the original BMW NBT menus in iDrive 4. You can check the connection, change settings before plugging in a phone and choose what opens when you return to Multimedia.
 
 > [!WARNING]
-> Это предварительный выпуск. На автомобиле RU.26 №176 пока не проверяли. Установка меняет ПО головного устройства и может вывести его из строя. Перед установкой прочитайте [об ограничениях](#known-limitations) и [рисках](#disclaimer-and-limitation-of-liability).
+> Build 176.1 is a pre-release. The interface was checked in an NBT emulator. This build has not been tested in a car. Installation changes the head unit software and can leave it unusable. Read the [known limitations](#known-limitations) and [disclaimer](#disclaimer-and-limitation-of-liability) first.
 
-## Что изменилось в RU.26
+## Connecting a phone
 
-<img align="right" src="src/carplay/assets/bmw-carplay.png" width="72" alt="Значок BMW в CarPlay">
-
-- **Русский язык.** Перевели меню и подсказки iDrive, списки на приборной панели, веб-интерфейс и установщик. Подписи в iDrive зависят от языка автомобиля. В веб-интерфейсе язык выбирается отдельно.
-- **Значок BMW в CarPlay.** Обновили значок, по которому можно вернуться в штатное меню автомобиля.
-- **Меню iDrive.** Изменили названия пунктов и подсказки. В списках виден выбранный вариант, а у каждой кнопки в разделе назначения действий есть свой флажок.
-- **Экран подключения.** Пока телефон подключается, iDrive показывает текущий этап. Настройки можно открыть даже без телефона. Когда появится изображение с телефона, оно развернётся на весь экран.
-- **Карты в CarPlay.** На контроллерах iDrive Touch можно включить экспериментальные жесты для карты. По умолчанию они выключены.
-
-## Как изменить вход в «Мультимедиа»
-
-На некоторых автомобилях при возврате в «Мультимедиа» сразу открывается CarPlay или Android Auto. Чтобы сначала выбрать источник, откройте **Настройки → Управление → Мультимедиа открывает список источников**.
-
-| Флажок | Что откроется при выборе «Мультимедиа» в главном меню iDrive |
+| Original · valinet #176 | This fork · 176.1 |
 | --- | --- |
-| Установлен по умолчанию | Сначала список источников. Для входа в проекцию выберите «CarPlay / Android Auto». |
-| Снят | Сохраняется прямой вход без промежуточного списка. |
+| [![Original connection page with the OPTION shortcut](docs/images/idrive/upstream-176.png)](docs/images/idrive/upstream-176.png) | [![Native iDrive connection page with Settings selected](docs/images/idrive/connection-en.png)](docs/images/idrive/connection-en.png) |
+| The full-screen prompt directs you to the OPTION button. | Select **Settings** with the iDrive controller, even with no phone connected. |
 
-У iDrive и веб-меню общая настройка. Если плагин не может определить экран списка источников, iDrive открывает «Мультимедиа» как обычно.
+Both screenshots show the same NBT emulator with no phone attached. Open **Multimedia → CarPlay / Android Auto** to see the connection status. The phone display opens automatically when the first video frame arrives.
 
-## Документация исходного проекта
+## Settings in iDrive
 
-Ниже — руководство на английском с инструкциями по установке для RU.26. [Оригинальный проект](https://github.com/valinet/nbt-aacp) и [его выпуски](https://github.com/valinet/nbt-aacp/releases) поддерживает valinet. Благодарим авторов и участников проекта за их работу.
+| Settings | Interaction |
+| --- | --- |
+| [![Six settings categories](docs/images/idrive/settings-en.png)](docs/images/idrive/settings-en.png) | [![Multimedia opens the source list enabled in Interaction](docs/images/idrive/multimedia-en.png)](docs/images/idrive/multimedia-en.png) |
+
+**Settings → Interaction → Multimedia opens the source list** controls what you see when you select Multimedia from the main menu. On cars that jump directly back into projection, leave it checked to see the source list first. Clear it for direct entry. This setting is on by default and is shared with the web interface. If the plugin cannot identify the source list, iDrive keeps its usual behaviour.
+
+<details>
+<summary>View connection options and button assignments</summary>
+
+| Connections | Forward buttons |
+| --- | --- |
+| ![Wired, wireless, auto-open and Bluetooth options](docs/images/idrive/connections-en.png) | ![Individual options for MEDIA, TEL, NAV and long press](docs/images/idrive/buttons-en.png) |
+
+</details>
+
+<img align="right" width="64" src="src/carplay/assets/bmw-carplay.png" alt="BMW icon in CarPlay">
+
+- **iDrive controls.** Revised menu labels, selection marks and individual checkboxes show which controller buttons are forwarded to the phone.
+- **BMW icon.** Select the updated BMW icon in CarPlay to return to iDrive.
+- **iDrive Touch.** Optional map gestures for CarPlay are experimental and off by default.
+- **Language.** Russian translations cover iDrive menus, cluster lists, the installer and the web interface. The web interface has its own language selector.
+
+## Downloads and source
+
+Choose the Windows x64 executable, the macOS Universal app or the Python package from [release 176.1](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.1). All three contain the same NBT files. The release includes SHA-256 checksums.
+
+This build combines [upstream test build #176](https://github.com/valinet/nbt-aacp/commit/93818d72e5ff93dee253d2fdeaa7d990ee550025) with fixes from [#174](https://github.com/valinet/nbt-aacp/releases/tag/v2026.12.27.174-f564d09d). Thanks to valinet and everyone who contributed to the original project. See the [build notes in Russian](BUILD.ru.md) and [licence notices](NOTICE.md).
+
+## Installation and reference guide
+
+The following guide is adapted from the upstream project. The download links point to this fork.
 
 <div align="center">
 
 <h1><img src="docs/images/hero.jpg" width="100%" alt="NBT CarPlay / Android Auto: CarPlay and Android Auto on the original BMW NBT head unit, wireless or on the cable, with the instrument cluster and the head-up display"></h1>
 
-[![RU.26](https://img.shields.io/badge/RU.26-build%20176-0a84ff)](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176)
+[![176.1](https://img.shields.io/badge/NBT%20AACP-176.1-0a84ff)](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.1)
 [![Head unit](https://img.shields.io/badge/head%20unit-NBT%20(iDrive%204)-8e5cf7)](#compatibility)
 [![Licence](https://img.shields.io/badge/licence-PolyForm%20NC%20%7C%20GPL--3.0-5b7083)](#credits-and-license)
 
@@ -199,7 +217,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 > restarts, or loss of camera, parking assistance and other functions. Read the
 > [disclaimer](#disclaimer-and-limitation-of-liability) and the [known limitations](#known-limitations) first.
 
-**RU.26 is a pre-release.** Both installation methods use the same [RU.26 packages](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176).
+**176.1 is a pre-release.** Both installation methods use the same [176.1 packages](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.1).
 
 | | [USB stick](#with-a-usb-stick) | [Network cable (SSH)](#over-the-network-cable-ssh) |
 |---|:---:|:---:|
@@ -223,7 +241,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 
 ### With a USB stick
 
-1. **Download the installer** from [RU.26](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176) and start it.
+1. **Download the installer** from [176.1](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.1) and start it.
 2. Set **Method** to **USB stick**, choose the stick, and leave **Slot** on *the one not running (default)*.
    **Format the drive as FAT32 first** erases everything on the stick.
 3. Click **Write USB update**. The stick now holds `UPD12345.BIN`.
@@ -236,7 +254,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 
 ### Over the network cable (SSH)
 
-1. **Download the installer** from [RU.26](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176).
+1. **Download the installer** from [176.1](https://github.com/TimurMakeev/nbt-aacp/releases/tag/v176.1).
 2. **Connect the laptop** with the ENET cable and turn the ignition on. The car's battery should be well charged: if it's
    low, don't start.
 3. **Start the installer** and fill in the window:
@@ -334,7 +352,7 @@ cluster](docs/TROUBLESHOOTING.md#retrofitted-6wb-no-arrows). Until then the big 
 
 1. Click **Save diagnostic logs** in the installer, best before you switch the car off. After the head unit restarted by itself
    this matters most: the zip then also has what it kept of the restart.
-2. Record your car model, NBT software, phone and RU.26 build. Check the logs for personal data before sharing. Only use the [upstream bug form](https://github.com/valinet/nbt-aacp/discussions/new?category=bug-reports) for problems reproduced on an unmodified upstream build.
+2. Record your car model, NBT software, phone and fork build number. Check the logs for personal data before sharing. Only use the [upstream bug form](https://github.com/valinet/nbt-aacp/discussions/new?category=bug-reports) for problems reproduced on an unmodified upstream build.
 
 Installed with a USB stick, without SSH? Tick System → Developer Options → **Enable SSH and SFTP on port 8000** in the car, then
 use port `8000`, user `admin` and password `admin` in the installer (not tried in a car yet).

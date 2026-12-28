@@ -9,7 +9,7 @@ sha=lambda b:hashlib.sha256(b).hexdigest()
 manifest=json.loads((stock/'manifest.json').read_text())
 # Actions test builds omit the run number in the stock manifest.
 assert manifest['version']=='2026.12.27-93818d72+CLEAN'
-manifest['version']=VERSION+'+RU.26'
+manifest['version']=VERSION
 # Retain the fixes on main after the Waze branch fork. Zig does not build
 # native_service or nbt_wifi. A custom cluster, when present, takes priority.
 stable_kit = ROOT/'build'/(STABLE_NAME+'.zip')
@@ -43,7 +43,7 @@ def remote(b):
  data=b''.join(b'%s\n%d\n'%(k,len(v))+v for k,v in files.items())
  return prefix+data+b'%08x'%len(data)+b'NBTPACK1'
 programs=P(sys.argv[2])/'programs'
-# Custom cluster builds keep the stock fallback shapes. Normal RU.26 builds still use stock.
+# Custom cluster builds keep the stock fallback shapes. Standard builds still use stock.
 camera_cluster = (programs/'nbt_cluster').is_file()
 if camera_cluster:
  for binary in ['nbt_cluster','nbt_decoder']:

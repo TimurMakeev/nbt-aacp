@@ -10,7 +10,8 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '2026.12.27.176-93818d72'
+BUILD = '176.1'
+VERSION = f'2026.12.27.{BUILD}-93818d72'
 NAME = 'NBT-AndroidAuto-Installer-176-93818d72-python'
 DIGEST = 'c3821266b6c0ed56a2bab564c028a413f33e0a5d7a9d84b6a8bd93f0b61c1cbd'
 ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/17979984341/zip'
@@ -18,7 +19,7 @@ ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/17979984341/zip'
 STABLE_NAME = 'NBT-AndroidAuto-Installer-2026.12.27.174-f564d09d-python'
 STABLE_DIGEST = '3705e41507d7f0ba7d6106dfa90c798afbf41fa2316fac969eb04b87eed92512'
 STABLE_URL = f'https://github.com/valinet/nbt-aacp/releases/download/v2026.12.27.174-f564d09d/{STABLE_NAME}.zip'
-APP = 'NBT-Installer-176-RU26-ENET'
+APP = f'NBT-AACP-{BUILD}'
 PY = sys.executable
 
 
@@ -34,7 +35,7 @@ def main():
     args = parser.parse_args()
     indexed = args.imports or os.getenv('NBT_RU20_IMPORTS') == '1'
     if sys.platform != 'darwin' or subprocess.check_output(['zig','version']).strip()!=b'0.15.2':
-        sys.exit('Requires macOS and Zig 0.15.2 (see RU.md)')
+        sys.exit('Requires macOS and Zig 0.15.2 (see BUILD.ru.md)')
     import elftools, PyInstaller, tkinter, paramiko, _cffi_backend, _tkinter
     if not (3,4) <= tuple(map(int,paramiko.__version__.split('.')[:2])) < (4,):
         sys.exit('Use paramiko>=3.4,<4')
@@ -52,8 +53,8 @@ def main():
     if not any(Path('build/deps/ffmpeg-asm').glob('libavcodec_*.o')):
         missing.append('build/deps/ffmpeg-asm')
     if missing:
-        sys.exit('Missing files (see RU.md): '+', '.join(missing))
-    print('RU.26 prerequisites OK. Link mode:', 'import indexes' if indexed else 'device libraries',flush=True)
+        sys.exit('Missing files (see BUILD.ru.md): '+', '.join(missing))
+    print('NBT AACP prerequisites OK. Link mode:', 'import indexes' if indexed else 'device libraries',flush=True)
     run(PY,'-B','scripts/check_ru.py')
     for name, digest in ((NAME, DIGEST), (STABLE_NAME, STABLE_DIGEST)):
         kit = ROOT / 'build' / (name + '.zip')
@@ -80,16 +81,16 @@ def main():
             sys.exit(f'Wrong SHA-256: {kit}')
     if args.check:
         return
-    work=Path(tempfile.mkdtemp(dir=ROOT/'build',prefix='RU26-'))
+    work=Path(tempfile.mkdtemp(dir=ROOT/'build',prefix='nbt-'))
     print(work,flush=True)
     with zipfile.ZipFile(ROOT / 'build' / (NAME + '.zip')) as z:
         z.extractall(work)
     with (work/'compile.log').open('w') as log:
-        run(PY,'-B','scripts/zig_ru6.py',stdout=log)
+        run(PY,'-B','scripts/zig_nbt_build.py',stdout=log)
     obj=Path((work/'compile.log').read_text().splitlines()[0])
     run(PY,'-B','scripts/zig_nbt/link_tests.py',obj,*(['--imports'] if indexed else []))
     run(PY,'-B','src/idrive/make_aa_entry_resources.py',work/'res')
-    run(PY,'-B','scripts/package_ru26.py',work/NAME,obj,work)
+    run(PY,'-B','scripts/package_nbt.py',work/NAME,obj,work)
     package=work/'package'
     run(PY,'-B',package/'test_installer_guard.py')
     run(PY,'-m','PyInstaller','--target-architecture','universal2','--windowed','--onedir',
@@ -98,7 +99,7 @@ def main():
     app=work/'dist'/(APP+'.app')
     run(PY,'-B','scripts/mac_bundle.py',app)
     run(app/'Contents/MacOS'/APP,'--cli','install','--method','usb','--drive',work,'--dry-run')
-    archive=work/'NBT-RU.26-ENET-Mac-Universal-Zig.zip'
+    archive=work/f'{APP}-macOS-Universal.zip'
     run('ditto','-c','-k','--keepParent','--sequesterRsrc',app,archive)
     print(archive)
 

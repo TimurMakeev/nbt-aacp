@@ -149,7 +149,7 @@ def jobs(out):
     yield 'cxx', PORT/'cxx_runtime.cpp', []
     yield 'plugin', PORT/'plugin_lifetime.c', []
     yield 'plugin', Path('src/idrive/aa_entry_plugin.cpp'), ['-fuse-cxa-atexit','-fno-omit-frame-pointer']
-    (headers/'version_info.h').write_text(time.strftime('#define NBT_COMMIT "93818d72+RU.26"\n#define NBT_COMMIT_DATE "2026-12-27"\n#define NBT_COMPILED_ON "%Y-%m-%d %H:%M UTC"\n',time.gmtime()))
+    (headers/'version_info.h').write_text(time.strftime('#define NBT_COMMIT "93818d72"\n#define NBT_COMMIT_DATE "2026-12-27"\n#define NBT_COMPILED_ON "%Y-%m-%d %H:%M UTC"\n',time.gmtime()))
     zlib_headers = Path(os.environ.get('NBT_ZLIB_HEADERS', 'local/zlib'))
     for header in ('zlib.h', 'zconf.h'):
         if (zlib_headers/header).is_file():
@@ -179,7 +179,7 @@ def main():
                  '-D_LIBCPP_HAS_RANDOM_DEVICE=0', '-D_LIBCPP_HAS_UNICODE=0',
                  '-D_LIBCPP_HAS_TIME_ZONE_DATABASE=0', '-D_LIBCPP_HAS_TERMINAL=0']
     if not (DEPS / 'ffmpeg-config/objects.txt').is_file():
-        raise SystemExit('See RU.md to stage build/deps')
+        raise SystemExit('See BUILD.ru.md to stage build/deps')
     base = Path('build/zig-nbt')
     base.mkdir(exist_ok=True,parents=True)
     out = Path(tempfile.mkdtemp(dir=base)).relative_to(ROOT)

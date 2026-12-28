@@ -1,6 +1,6 @@
 from pathlib import Path
 src=Path('Demo.m').read_text().replace('NSApplicationActivationPolicyRegular','NSApplicationActivationPolicyAccessory').replace('[win makeKeyAndOrderFront:nil];[NSApp activateIgnoringOtherApps:YES];','[win orderOut:nil];')
-src=src.replace('NSString *root=NSBundle.mainBundle.resourcePath;', 'NSString *root=@"'+str(Path.cwd()/'NBT RU.26 Демо телефона 1.5.9.app'/'Contents/Resources')+'";').replace('    [self pollDemo];', '''    [self pollDemo];
+src=src.replace('NSString *root=NSBundle.mainBundle.resourcePath;', 'NSString *root=@"'+str(Path.cwd()/'NBT AACP Демо телефона 1.5.9.app'/'Contents/Resources')+'";').replace('    [self pollDemo];', '''    [self pollDemo];
     [self testScreen];''')
 src=src.replace('- (void)showError:', '''
 - (void)capture:(NSString*)name {

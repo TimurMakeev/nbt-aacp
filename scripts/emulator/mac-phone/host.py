@@ -1,5 +1,10 @@
+import re
 from pathlib import Path
 src=Path('USB.m').read_text()
+# Keep the USB template's keyboard shortcut while relabelling the projection button.
+label, key = re.search(r'control:@"([^"]+)" code:@"([^"]+)" tooltip:@"CarPlay / Android Auto · R"', src).groups()
+src = src.replace('@"'+label+'"','@"AACP"').replace('@"'+key+'"','@"projection"')
+src = src.replace('NBT '+label+' USB', 'NBT AACP USB')
 def sub(a,b):
  global src
  assert src.count(a)==1,a
@@ -13,12 +18,12 @@ sub('    BOOL ready,closing;', '''    BOOL ready,closing,demoReady,showMap;
     double pendingSince,nextDemoPoll;''')
 sub('- (void)send:', '#include "demo-ui.inc"\n- (void)send:')
 sub('    if(!ready || !task.running) return;', '''    if(!ready || !task.running) return;
-    if([key isEqualToString:@"ru26"] && phase==4){[self phoneAction:@"open"];return;}''')
+    if([key isEqualToString:@"projection"] && phase==4){[self phoneAction:@"open"];return;}''')
 sub('    if(![sender.identifier isEqualToString:@"usb"])','''    if(sender==connectButton||sender==lossButton||sender==autoButton){[self phoneAction:sender.identifier];return;}
     if(![sender.identifier isEqualToString:@"usb"])''')
 sub('    win.subtitle=@"Проверяю USB', '    [self syncDemo];\n    win.subtitle=@"Проверяю USB')
 sub('width*0.375+62','width*0.375+106')
-sub('win.title=@"NBT RU.26 USB"','win.title=@"NBT RU.26 · Демо телефона 1.5.9"')
+sub('win.title=@"NBT AACP USB"','win.title=@"NBT AACP · Демо телефона 1.5.9"')
 sub('NSMakeSize(910,403)','NSMakeSize(940,460)')
 sub('    NSStackView *controls=', '''    // TerminalUI supplies the animated HMI and video aperture over this still.
     video=[NSImageView new];
@@ -42,7 +47,7 @@ sub('    NSStackView *controls=', '''    // TerminalUI supplies the animated HMI
     NSBox *rule=[NSBox new];rule.boxType=NSBoxSeparator;
     NSStackView *controls=''')
 sub('    controls.spacing=9;', '''    for(NSButton *key in keys)if([key.identifier isEqualToString:@"usb"])usbButton=key;
-    for(NSButton *key in keys)if([key.identifier isEqualToString:@"ru26"])projectionButton=key;
+    for(NSButton *key in keys)if([key.identifier isEqualToString:@"projection"])projectionButton=key;
     controls.spacing=7;''')
 sub('@[image,panel,hint,spinner,controls]', '@[image,panel,hint,spinner,controls,phone,rule]')
 sub('[panel.heightAnchor constraintEqualToConstant:62],','''[panel.heightAnchor constraintEqualToConstant:106],

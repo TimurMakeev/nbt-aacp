@@ -1,7 +1,7 @@
-"""RU.26 import list based on RU.24 and the official #169 binaries.
-RU.26 uses spawn and strrchr from the local libc.so.3, both already used by other RU.25 programs.
+"""NBT import list based on previous builds and the upstream #169 binaries.
+The build uses spawn and strrchr from the local libc.so.3.
 The Zig build uses libm cos for aa_heading.h, also imported by the #169 decoder.
-RU.24 also uses the UTF-16 updateModel overload exported by libAppFramework.A.so.
+The plugin also uses the UTF-16 updateModel overload exported by libAppFramework.A.so.
 Only symbol names are kept here. Link-only indexes must never enter a payload.
 """
 import io,json,subprocess

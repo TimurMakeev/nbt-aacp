@@ -1,5 +1,5 @@
 #!/bin/bash
-# Private RU.26 build. See RU.md for local inputs.
+# NBT AACP build. See BUILD.ru.md for local inputs.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"

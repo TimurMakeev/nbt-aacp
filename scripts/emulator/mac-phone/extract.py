@@ -1,6 +1,6 @@
 import sys,struct
 from pathlib import Path
-src=Path(sys.argv[1])/'outputs/NBT RU.26 USB Русский 1.4.5.app/Contents/Resources/graphics-bridge/nbt-bridge.ifs'
+src, = Path(sys.argv[1]).glob('outputs/NBT * USB Русский 1.4.5.app/Contents/Resources/graphics-bridge/nbt-bridge.ifs')
 data=src.read_bytes()
 assert data[:8]==b'imagefs\x06'
 size,end,pos=struct.unpack_from('<III',data,8)

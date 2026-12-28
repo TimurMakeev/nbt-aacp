@@ -1,4 +1,4 @@
-"""Regression cases for RU.23 photos: mojibake, empty leading column, duplicate OPTION."""
+"""Regression cases for earlier iDrive screenshots: mojibake, empty leading column, duplicate OPTION."""
 # SPDX-License-Identifier: GPL-3.0-only
 from pathlib import Path
 import os
