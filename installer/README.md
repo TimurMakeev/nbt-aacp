@@ -4,7 +4,7 @@ Installs CarPlay and Android Auto on an original BMW NBT, over the network cable
 both ways: [the main README](../README.md#install). This page has the details behind it.
 
 Afterwards hold <kbd>BACK</kbd> on any iDrive screen, or open <kbd>MENU</kbd> → **Multimedia** → **CarPlay / Android Auto**. The
-installer's window is in German or English, following the computer's language. The SSH password is not stored anywhere.
+installer's window is in Russian, German or English, following the computer's language. The SSH password is not stored anywhere.
 
 | | Needs SSH on the NBT | Needs REMOTE_HMI and TERMINAL_UI coded |
 |---|---|---|
@@ -31,8 +31,9 @@ Unlocking SSH changes the head unit's configuration. Like everything here, you d
 
 1. SSH only: connect the laptop to the car with the ENET cable, ignition on. The NBT usually answers at `169.254.199.99`.
 2. Start the installer:
-   - Windows: the `.exe` from [Releases](https://github.com/valinet/nbt-aacp/releases/latest)
-   - macOS, Linux: the `-python.zip` from there, [run with Python](#without-the-app-windows-macos-linux)
+   - Windows: the `.exe` from [Releases](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176)
+   - macOS: the Universal app from the Mac ZIP
+   - Python: download the `Windows-Python.zip` archive and [run with Python](#without-the-app-windows-macos-linux)
 3. Choose **Method** **SSH (head unit)** or **USB stick**.
    - SSH: enter the IP address and password, optionally choose a slot, click **Install / Update**.
    - USB: choose the slot (the one not in use by default, or A/B), select the USB drive or folder (or browse to it), optionally tick **Install with SRM**

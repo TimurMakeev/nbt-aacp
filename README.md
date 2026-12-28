@@ -1,9 +1,42 @@
+# BMW NBT · CarPlay и Android Auto · RU.26
+
+**RU.26** — русскоязычная модификация [valinet/nbt-aacp](https://github.com/valinet/nbt-aacp) для штатной BMW NBT с iDrive 4. За основу взяли тестовую сборку №176 и сохранили исправления из №174. Это независимый форк.
+
+**[Скачать RU.26 №176 для Windows и macOS](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176)** · [Совместимость](#compatibility) · [Установка](#install) · [Сборка и тесты](RU.md)
+
+> [!WARNING]
+> Это предварительный выпуск. На автомобиле RU.26 №176 пока не проверяли. Установка меняет ПО головного устройства и может вывести его из строя. Перед установкой прочитайте [об ограничениях](#known-limitations) и [рисках](#disclaimer-and-limitation-of-liability).
+
+## Что изменилось в RU.26
+
+<img align="right" src="src/carplay/assets/bmw-carplay.png" width="72" alt="Значок BMW в CarPlay">
+
+- **Русский язык.** Перевели меню и подсказки iDrive, списки на приборной панели, веб-интерфейс и установщик. Подписи в iDrive зависят от языка автомобиля. В веб-интерфейсе язык выбирается отдельно.
+- **Значок BMW в CarPlay.** Обновили значок, по которому можно вернуться в штатное меню автомобиля.
+- **Меню iDrive.** Изменили названия пунктов и подсказки. В списках виден выбранный вариант, а у каждой кнопки в разделе назначения действий есть свой флажок.
+- **Экран подключения.** Пока телефон подключается, iDrive показывает текущий этап. Настройки можно открыть даже без телефона. Когда появится изображение с телефона, оно развернётся на весь экран.
+- **Карты в CarPlay.** На контроллерах iDrive Touch можно включить экспериментальные жесты для карты. По умолчанию они выключены.
+
+## Как изменить вход в «Мультимедиа»
+
+На некоторых автомобилях при возврате в «Мультимедиа» сразу открывается CarPlay или Android Auto. Чтобы сначала выбрать источник, откройте **Настройки → Управление → Мультимедиа открывает список источников**.
+
+| Флажок | Что откроется при выборе «Мультимедиа» в главном меню iDrive |
+| --- | --- |
+| Установлен по умолчанию | Сначала список источников. Для входа в проекцию выберите «CarPlay / Android Auto». |
+| Снят | Сохраняется прямой вход без промежуточного списка. |
+
+У iDrive и веб-меню общая настройка. Если плагин не может определить экран списка источников, iDrive открывает «Мультимедиа» как обычно.
+
+## Документация исходного проекта
+
+Ниже — руководство на английском с инструкциями по установке для RU.26. [Оригинальный проект](https://github.com/valinet/nbt-aacp) и [его выпуски](https://github.com/valinet/nbt-aacp/releases) поддерживает valinet. Благодарим авторов и участников проекта за их работу.
+
 <div align="center">
 
 <h1><img src="docs/images/hero.jpg" width="100%" alt="NBT CarPlay / Android Auto: CarPlay and Android Auto on the original BMW NBT head unit, wireless or on the cable, with the instrument cluster and the head-up display"></h1>
 
-[![Release](https://img.shields.io/github/v/release/valinet/nbt-aacp?label=release&color=0a84ff)](https://github.com/valinet/nbt-aacp/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/valinet/nbt-aacp/total?label=downloads&color=2ea44f)](https://github.com/valinet/nbt-aacp/releases)
+[![RU.26](https://img.shields.io/badge/RU.26-build%20176-0a84ff)](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176)
 [![Head unit](https://img.shields.io/badge/head%20unit-NBT%20(iDrive%204)-8e5cf7)](#compatibility)
 [![Licence](https://img.shields.io/badge/licence-PolyForm%20NC%20%7C%20GPL--3.0-5b7083)](#credits-and-license)
 
@@ -11,7 +44,7 @@
 [![Install](https://img.shields.io/badge/Install-2ea44f?style=for-the-badge)](#install)
 [![Wi-Fi adapters](https://img.shields.io/badge/Wi--Fi%20adapters-0b7f96?style=for-the-badge)](#wi-fi-adapters)
 [![Troubleshooting](https://img.shields.io/badge/Troubleshooting-d07f00?style=for-the-badge)](#troubleshooting)
-[![Report a problem](https://img.shields.io/badge/Report%20a%20problem-cf222e?style=for-the-badge)](../../discussions/new?category=bug-reports)
+[![Report a problem](https://img.shields.io/badge/Report%20a%20problem-cf222e?style=for-the-badge)](#reporting-problems)
 [![Wall of fame](https://img.shields.io/badge/Wall%20of%20fame-c98500?style=for-the-badge)](#wall-of-fame)
 
 **CarPlay and Android Auto on the original BMW NBT head unit (iDrive 4).**<br>
@@ -90,10 +123,10 @@ Turn arrows come from **Apple Maps, Google Maps, Waze and Yandex** on CarPlay, a
 **Seen working in:** F01, F02, F06, F07, F10, F11, F13, F15, F16, F18, F20, F22, F25, F26, F30, F31, F32, F33, F34, F35, F36,
 F45, F80, F82, F85, the i3 (I01) and the MINI F56. Yours isn't in the list? With the original NBT it most likely works too.
 
-**Australian and Hong Kong cars** black out apps outside Park. The plug-in has itself left out of that, there is nothing to set ([discussion 320](../../discussions/320)).
+**Australian and Hong Kong cars** black out apps outside Park. The plug-in has itself left out of that, there is nothing to set ([discussion 320](https://github.com/valinet/nbt-aacp/discussions/320)).
 
 [![All 133 owner reports](https://img.shields.io/badge/All%20133%20owner%20reports-0a84ff?style=for-the-badge)](docs/COMPATIBILITY.md)
-[![Add yours](https://img.shields.io/badge/Add%20yours-2ea44f?style=for-the-badge)](../../discussions/new?category=compatibility-reports)
+[![Add yours](https://img.shields.io/badge/Add%20yours-2ea44f?style=for-the-badge)](https://github.com/valinet/nbt-aacp/discussions/new?category=compatibility-reports)
 
 <a name="clusters"></a>
 ### Which cluster do I have?
@@ -147,7 +180,7 @@ All six do CarPlay and Android Auto. Plug it into the car's USB port and leave i
 | Works? | Adapter | Why |
 |:---:|---|---|
 | ![no](https://img.shields.io/badge/no-cf222e?style=flat-square) | TP-Link Archer **T2U**, **T3U Plus** | They only look alike: another USB ID, not recognised |
-| ![no](https://img.shields.io/badge/no-cf222e?style=flat-square) | TP-Link **TX10UB Nano**, **T600UB Nano**, **TL-WN823N**, **TX1U** | Another chip, no driver. The TL-WN823N is [being tried](../../pull/237) |
+| ![no](https://img.shields.io/badge/no-cf222e?style=flat-square) | TP-Link **TX10UB Nano**, **T600UB Nano**, **TL-WN823N**, **TX1U** | Another chip, no driver. The TL-WN823N is [being tried](https://github.com/valinet/nbt-aacp/pull/237) |
 | ![no](https://img.shields.io/badge/no-cf222e?style=flat-square) | Cheap 2.4 GHz "b/g/n" sticks | Another chip, no driver |
 | ![no](https://img.shields.io/badge/no-cf222e?style=flat-square) | Carlinkit, Ottocast, Keetec and other **"wireless CarPlay" boxes** | CarPlay can't work through them on an NBT. [Some work for Android Auto](docs/WIRELESS.md#wired-to-wireless-adapters) |
 
@@ -166,8 +199,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 > restarts, or loss of camera, parking assistance and other functions. Read the
 > [disclaimer](#disclaimer-and-limitation-of-liability) and the [known limitations](#known-limitations) first.
 
-**Pick your way.** Both end up the same. The newest builds are marked **Pre-release** on the
-[Releases](../../releases) page: more fixes, tried in fewer cars.
+**RU.26 is a pre-release.** Both installation methods use the same [RU.26 packages](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176).
 
 | | [USB stick](#with-a-usb-stick) | [Network cable (SSH)](#over-the-network-cable-ssh) |
 |---|:---:|:---:|
@@ -179,7 +211,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 ### Requirements (before you start)
 
 - **The original NBT**: [check yours](#compatibility).
-- **A Windows PC** for the installer. On a Mac or Linux use the
+- **Windows x64** for the .exe or **macOS** for the Universal app. You can also use the
   [Python version](installer/README.md#without-the-app-windows-macos-linux).
 - **REMOTE_HMI and TERMINAL_UI active in the HU_NBT coding**, with E-Sys or any other coding tool. Not coded? Tick **Install with
   SRM (without REMOTE_HMI coding)** in the installer instead ([new too](docs/SRM.md)).
@@ -191,7 +223,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 
 ### With a USB stick
 
-1. **Download the installer** from [Releases](../../releases/latest) (the `.exe`) and start it.
+1. **Download the installer** from [RU.26](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176) and start it.
 2. Set **Method** to **USB stick**, choose the stick, and leave **Slot** on *the one not running (default)*.
    **Format the drive as FAT32 first** erases everything on the stick.
 3. Click **Write USB update**. The stick now holds `UPD12345.BIN`.
@@ -204,7 +236,7 @@ slower. Setting it up, and what to do when it doesn't connect: **[docs/WIRELESS.
 
 ### Over the network cable (SSH)
 
-1. **Download the installer** from [Releases](../../releases/latest) (the `.exe`).
+1. **Download the installer** from [RU.26](https://github.com/TimurMakeev/nbt-aacp/releases/tag/ru26-176).
 2. **Connect the laptop** with the ENET cable and turn the ignition on. The car's battery should be well charged: if it's
    low, don't start.
 3. **Start the installer** and fill in the window:
@@ -276,7 +308,7 @@ Hold <kbd>BACK</kbd> → press <kbd>OPTION</kbd> → **Settings**. The ones most
 |---|---|
 | **The phone is plugged in or paired, but nothing starts** | Tick it in [Settings](#settings) → Connections. Wireless: [if it doesn't connect](docs/WIRELESS.md#if-it-doesnt-connect) |
 | **CarPlay keeps dropping, or the Trust prompt disappears** | Nearly always the cable: a short, good one, straight into the car's USB port. Then tick **Limit supplied power** |
-| **No music, but calls and navigation voice work** | Sound → **Playback method** → **Legacy (F6)**, then restart. Still silent? [Being worked on](../../discussions/238) |
+| **No music, but calls and navigation voice work** | Sound → **Playback method** → **Legacy (F6)**, then restart. Still silent? [Being worked on](https://github.com/valinet/nbt-aacp/discussions/238) |
 | **The controller does nothing in CarPlay (NBT of 2012)** | One line in `boot.sh`: [how the owners did it](https://github.com/JayJay3071/nbt-android-auto/issues/203) |
 | **Nothing in Multimedia, and holding <kbd>BACK</kbd> does nothing** | It isn't running: [coding, restart, install again](docs/TROUBLESHOOTING.md#it-isnt-there-at-all) |
 | **No arrows in the cluster or the HUD** | Tick **Show directions in cluster / HUD** and start a route. Some 6WA cars [need one more file](docs/CLUSTER-GUIDANCE.md#options) |
@@ -302,8 +334,7 @@ cluster](docs/TROUBLESHOOTING.md#retrofitted-6wb-no-arrows). Until then the big 
 
 1. Click **Save diagnostic logs** in the installer, best before you switch the car off. After the head unit restarted by itself
    this matters most: the zip then also has what it kept of the restart.
-2. Attach the zip to a [bug report](../../discussions/new?category=bug-reports). The form asks for the car, the NBT version and
-   the phone.
+2. Record your car model, NBT software, phone and RU.26 build. Check the logs for personal data before sharing. Only use the [upstream bug form](https://github.com/valinet/nbt-aacp/discussions/new?category=bug-reports) for problems reproduced on an unmodified upstream build.
 
 Installed with a USB stick, without SSH? Tick System → Developer Options → **Enable SSH and SFTP on port 8000** in the car, then
 use port `8000`, user `admin` and password `admin` in the installer (not tried in a car yet).
@@ -562,7 +593,7 @@ the [compatibility list](docs/COMPATIBILITY.md).
 
 > [!TIP]
 > **Want a card?** Fix something, find something, or send a good log. Forgot you, or got something wrong?
-> [Tell us](../../discussions).
+> [Tell us](https://github.com/valinet/nbt-aacp/discussions).
 
 <a name="credits-and-license"></a>
 ## <img src="docs/images/icons/credits.svg" width="28" align="top" alt=""> Credits and license
