@@ -149,7 +149,7 @@ def jobs(out):
     yield 'cxx', PORT/'cxx_runtime.cpp', []
     yield 'plugin', PORT/'plugin_lifetime.c', []
     yield 'plugin', Path('src/idrive/aa_entry_plugin.cpp'), ['-fuse-cxa-atexit','-fno-omit-frame-pointer']
-    (headers/'version_info.h').write_text(time.strftime('#define NBT_COMMIT "ab18376c"\n#define NBT_COMMIT_DATE "2026-12-28"\n#define NBT_COMPILED_ON "%Y-%m-%d %H:%M UTC"\n',time.gmtime()))
+    (headers/'version_info.h').write_text(time.strftime('#define NBT_COMMIT "038d7b10"\n#define NBT_COMMIT_DATE "2026-12-28"\n#define NBT_COMPILED_ON "%Y-%m-%d %H:%M UTC"\n',time.gmtime()))
     zlib_headers = Path(os.environ.get('NBT_ZLIB_HEADERS', 'local/zlib'))
     for header in ('zlib.h', 'zconf.h'):
         if (zlib_headers/header).is_file():

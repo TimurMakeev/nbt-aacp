@@ -8,7 +8,7 @@ out=kit/'payload'
 sha=lambda b:hashlib.sha256(b).hexdigest()
 manifest=json.loads((stock/'manifest.json').read_text())
 # Actions test builds omit the run number in the stock manifest.
-assert manifest['version']=='2026.12.28-ab18376c+CLEAN'
+assert manifest['version']=='2026.12.28-038d7b10+CLEAN'
 manifest['version']=VERSION
 out.mkdir(parents=True,exist_ok=True)
 for name in ['nbt_aa_installer.py','test_installer_guard.py']:shutil.copyfile(P('installer')/name,kit/name)
