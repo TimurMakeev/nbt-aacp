@@ -613,11 +613,45 @@ static void test_publish(void)
     check("numbered ring: and as recorded after it", alt_pub_tick(&p, 7300, 0) && p.shown.type == 34 && p.shown.type2 == 34);
 }
 
+/* pictures without a change (discussion 443): when the iPhone is asked again */
+static void test_still(void)
+{
+    struct alt_still s;
+    int i, asks = 0, cards = 0, first = 0, r;
+    memset(&s, 0, sizeof(s));
+    for (i = 0; i < 7; ++i)   /* no route: 7 pictures in a minute */
+        asks += alt_still_picture(&s, 0, 0, i * 9000) != 0;
+    check("still: a card at rest asks for nothing", asks == 0);
+    for (i = 0; i < 786; ++i) {   /* the route's: 786 in 208 s */
+        r = alt_still_picture(&s, 0, 0, 62000 + i * 265);
+        if (r && !first)
+            first = i;
+        asks += r != 0;
+        cards += r == 2;
+    }
+    check("still: a route's first asked within 15 s", first > 0 && first * 265 < 15000);
+    check("still: 6 times 10 s apart, then once a minute, the card every second time", asks == 8 && cards == 4);
+    check("still: a change starts it again", !alt_still_picture(&s, 1, 0, 300000) && s.asked == 0);
+    for (i = asks = cards = 0; i < 400; ++i) {
+        r = alt_still_picture(&s, 0, 1, 300033 + i * 100);
+        asks += r != 0;
+        cards += r == 2;
+    }
+    check("still: while a card of ours shows, key frames only", asks == 3 && cards == 0);
+    for (i = asks = 0; i < 100; ++i)
+        asks += alt_still_picture(&s, i % 40 == 0, 0, 400000 + i * 500) != 0;
+    check("still: a card that changes now and then asks for nothing", asks == 0);
+    for (i = 0; i < 100000; ++i)
+        asks += alt_still_picture(&s, i % 200 == 0, 0, 500000 + (long long)i * 100) != 0;
+    check("still: an end to it in one connection", s.all == ALT_STILL_ALL);
+}
+
 int main(int argc, char** argv)
 {
     test_drawn();
     test_units();
     test_publish();
+    test_still();
     if (argc >= 3)
         test_recording(argv[1], argv[2]);
     printf("%d checks, %d failed\n", g_n, g_bad);

@@ -163,6 +163,8 @@ struct reader {
     int have_grid, on, keys_asked;
     int fresh;              /* pic was decoded and not read yet */
     int unknown_run, unknown_saved;   /* readings in a row with an icon or a letter not known; the picture kept (alt_keep) */
+    struct alt_still still;
+    int odd_w, odd_h;       /* the size of the last pictures that were not 1280 x 200 */
     long long checked, last_read_ms;
     unsigned long long frames, decoded, read, read_us;
 };
@@ -310,6 +312,32 @@ static int luma_same(struct reader* rd, const AVFrame* f)
     return 0;
 }
 
+/* the picture decoded last shows nothing new (alt_still) */
+static void nothing_new(struct reader* rd, const AVFrame* f)
+{
+    if (iap2_nav_active())   /* the cluster has the iPhone's own guidance: the card is not needed */
+        return;
+    const int ask = alt_still_picture(&rd->still, 0, g_pub.ours, ms_now());
+    if (!ask)
+        return;
+    int high = 0;
+    long sum = 0;
+    for (int y = 0; y < f->height; y += 4)
+        for (int x = 0; x < f->width; x += 4) {
+            const int v = f->data[0][(size_t)y * (size_t)f->linesize[0] + (size_t)x];
+            high = v > high ? v : high;
+            sum += v;
+        }
+    say("altscreen: %u pictures in %lld s and nothing new in them (%dx%d, brightest %d, average %ld): a key frame%s asked for",
+        rd->still.same, (ms_now() - rd->still.since) / 1000, f->width, f->height, high,
+        f->width > 3 && f->height > 3 ? sum / (((f->width + 3) / 4) * ((f->height + 3) / 4)) : 0L, ask == 2 ? " and the card" : "");
+    if (rd->still.all == 1 && f->width == ALT_W && f->height == ALT_H)
+        alt_keep(f, "the reason for a still card", 8);
+    airplay_alt_key_frame();
+    if (ask == 2)
+        airplay_alt_show(ALT_URL);
+}
+
 /* one access unit (Annex B, SPS / PPS before a key frame) decoded */
 static void picture(struct reader* rd, unsigned n, int key)
 {
@@ -330,10 +358,15 @@ static void picture(struct reader* rd, unsigned n, int key)
     ++rd->decoded;
     const AVFrame* f = rd->pic;
     if (f->width != ALT_W || f->height != ALT_H || (f->format != AV_PIX_FMT_YUV420P && f->format != AV_PIX_FMT_YUVJ420P)) {
-        if (rd->decoded == 1)
+        if (f->width != rd->odd_w || f->height != rd->odd_h)
             say("altscreen: pictures of %dx%d (format %d): not read", f->width, f->height, f->format);
+        rd->odd_w = f->width;
+        rd->odd_h = f->height;
+        if (rd->on)
+            nothing_new(rd, f);
         return;
     }
+    rd->odd_w = rd->odd_h = 0;
     rd->fresh = 1;
 }
 
@@ -342,8 +375,13 @@ static void read_card(struct reader* rd)
 {
     const AVFrame* f = rd->pic;
     rd->fresh = 0;
-    if (!rd->on || luma_same(rd, f))
+    if (!rd->on)
         return;
+    if (luma_same(rd, f)) {
+        nothing_new(rd, f);
+        return;
+    }
+    alt_still_picture(&rd->still, 1, 0, ms_now());
     struct ac_result r;
     const long long t0 = us_now();
     ac_read(f->data[0], f->linesize[0], &r);

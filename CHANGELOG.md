@@ -143,6 +143,9 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   read as 200 and nothing, so there was no arrow at all, and the log couldn't show why (found by lukkrudog, #443): host.
 - **CarPlay: Yandex's turns are no longer taken for Waze's at a new route.** The app's own guidance stops for a moment there, and
   its card on the picture then took the arrow over, speed sign included (found by erogulkin, logisk, #445): host.
+- **Waze on CarPlay: the card is asked for again when it stands still.** On some drives the iPhone sent hundreds of pictures of
+  Waze's card and nothing in them ever changed, so the cluster and the head-up display stayed empty. Why is not known yet: the
+  log says how such a picture looks, and the first one is in the log zip (lukkrudog, #443): host.
 - **Waze's roundabouts in left-hand traffic had no arrow,** only the distance and the street: their picture goes round the
   other way. They are drawn clockwise now, as Apple Maps' already were. On Waze's black card a roundabout was not known in
   right-hand traffic either, and nor was one left three quarters round (found by AlexGrm203, discussion 327): car (F36 with

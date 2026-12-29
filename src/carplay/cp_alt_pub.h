@@ -25,7 +25,9 @@
  *   - a roundabout with its exit's number looks the same whichever way round it is driven (cp_alt_card.h: 34 without an
  *     angle), one without a number does not: once one of those was shown clockwise (32), the numbered ones are clockwise
  *     too, until one is shown the other way round (ghreyy59, pull request 397; discussion 327: both numbered ones of a
- *     drive in left-hand traffic came after one without) */
+ *     drive in left-hand traffic came after one without)
+ *   - pictures that keep coming while nothing in them changes (alt_still): the iPhone is asked for a key frame, then for
+ *     the card again too (discussion 443: 786 pictures in 208 s of a Waze route, not one of them different) */
 #ifndef CP_ALT_PUB_H
 #define CP_ALT_PUB_H
 #include <string.h>
@@ -121,6 +123,40 @@ static int alt_pub_end(struct alt_pub* p)
     memset(p, 0, sizeof(*p));
     p->clockwise = clockwise;
     return clear;
+}
+
+/* the pictures since the last one that showed something new */
+#define ALT_STILL_MS 10000
+#define ALT_STILL_PICTURES 50   /* a card that stands sends hardly any (443: 7 in the minute before the route) */
+#define ALT_STILL_ASKS 6        /* 10 s apart, then once in ALT_STILL_SLOW_MS (the route may start later); at most
+                                 * ALT_STILL_ALL in a connection */
+#define ALT_STILL_SLOW_MS 60000
+#define ALT_STILL_ALL 40
+
+struct alt_still {
+    unsigned same;                  /* pictures without a change */
+    long long since, asked_at;      /* the last change (or the first picture); the last time asked */
+    int started, asked, all;
+};
+
+/* a picture came. 0: nothing to do; 1: ask for a key frame; 2: for the card too (every second time, and only while none of
+ * ours is shown: asked for again, a good card could go away for a moment) */
+static int alt_still_picture(struct alt_still* s, int changed, int showing, long long now)
+{
+    if (changed || !s->started) {
+        s->started = 1;
+        s->same = 0;
+        s->asked = 0;
+        s->since = now;
+        return 0;
+    }
+    ++s->same;
+    if (s->same < ALT_STILL_PICTURES || now - s->since < ALT_STILL_MS || s->all >= ALT_STILL_ALL ||
+        (s->asked && now - s->asked_at < (s->asked < ALT_STILL_ASKS ? ALT_STILL_MS : ALT_STILL_SLOW_MS)))
+        return 0;
+    s->asked_at = now;
+    ++s->all;
+    return ++s->asked % 2 || showing ? 1 : 2;
 }
 
 #endif
