@@ -346,7 +346,7 @@
         <!-- The connection page has its own Settings row. Only TerminalUI adds an OPTION entry. -->
       </hmiState>
       <!-- Projection gets a separate fullscreen TerminalUI. -->
-      <terminalUI action="726" id="13" modelType="PhonePage" parentId="9071" textModel="759">
+      <terminalUI action="726" id="13" parentId="9071" textModel="759">
         <components>
           <!-- Fallback only if iDrive refuses the transition to page 9071. -->
           <label id="848" model="763" text="                              Waiting for connection"><properties><property id="3" value="false"/></properties></label>
