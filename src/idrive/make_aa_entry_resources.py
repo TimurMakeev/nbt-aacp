@@ -271,8 +271,6 @@ GERMAN[8142], ENGLISH[8142], RUSSIAN[8142] = 'CarPlay / Android Auto Einstellung
 # Non-selectable NBT labels are single-line. Keep both parts within one row.
 GERMAN[8143], ENGLISH[8143], RUSSIAN[8143] = 'Zum Übernehmen der Änderungen', 'Reboot the head unit', 'Для применения изменений'
 GERMAN[8144], ENGLISH[8144], RUSSIAN[8144] = 'NBT neu starten.', 'to apply the changes.', 'перезагрузите NBT.'
-for texts in (GERMAN, ENGLISH, RUSSIAN):
-    texts[8138] = ' ' * 30 + texts[8136]
 for box in ET.parse(source / 'NbtAndroidAuto.xml').iter('checkbox'):
     key = int(box.attrib['textModel'])
     if key in RUSSIAN:

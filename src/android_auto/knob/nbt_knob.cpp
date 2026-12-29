@@ -3441,6 +3441,16 @@ long long g_backOutDownMs = 0;
 
 void leaveForIdrive(uint8_t bit, const char* name) {   // with g_backMx held
     g_rekeyBit = bit; g_rekeyName = name; g_rekeyAt = nowMs();
+    // Stop input immediately, but cover TerminalUI until iDrive has replaced
+    // it. MENU can wait up to 3 s for release. Both processes use CLOCK_MONOTONIC.
+    if (access("/fs/ram3/nbt-aa-hidden", F_OK) != 0) {
+        const long long until = g_rekeyAt + (bit == 0x01 ? 4000 : 1500);
+        const int frame = open("/fs/ram3/nbt-aa-exit-frame", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (frame >= 0) {
+            if (write(frame, &until, sizeof(until)) != sizeof(until)) unlink("/fs/ram3/nbt-aa-exit-frame");
+            close(frame);
+        }
+    }
     int fd = open("/fs/ram3/nbt-aa-leave", O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) close(fd);
     fd = open("/fs/ram3/nbt-aa-hidden", O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -3654,13 +3664,14 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         if (fd >= 0) { if (write(fd, ev.what, strlen(ev.what)) < 0) {} close(fd); }   // OPTIONS: its panel opens over our page
         // and hide the picture at once: the plugin only reacts to a focus CHANGE of its hold state, which does not come
         // when the state had already lost the focus (car 2026-11-07: MENU without effect after a while)
-        fd = open("/fs/ram3/nbt-aa-hidden", O_WRONLY | O_CREAT | O_TRUNC, 0644);
-        if (fd >= 0) close(fd);
         if (!strcmp(ev.what, "MENU")) {   // the full screen page keeps MENU from iDrive: sent again on its release
             pthread_mutex_lock(&g_backMx);
             leaveForIdrive(0x01, "MENU");
             g_menuHeld = true;
             pthread_mutex_unlock(&g_backMx);
+        } else {
+            fd = open("/fs/ram3/nbt-aa-hidden", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (fd >= 0) close(fd);
         }
         printf("[Knob] %s: leave Android Auto (iDrive key)\n", ev.what);
         return;

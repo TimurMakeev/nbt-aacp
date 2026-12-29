@@ -138,10 +138,8 @@
       <textIdModel id="756" textId="55" preinst="false"/>
       <!-- "Listen to audio" / "Listen to CarPlay" / "Listen to Android Auto": by the phone's kind (plugin) -->
       <textIdModel id="757" textId="59" preinst="false"/>
-      <!-- Connection status and the padded TerminalUI fallback. -->
+      <!-- Only the native Multimedia page displays connection status. -->
       <textIdModel id="761" textId="8136" preinst="false"/>
-      <textIdModel id="763" textId="8138" preinst="false"/>
-      <!-- and under those (user 2026-12-06): "Hold BACK to go to" / "previous screen in iDrive.", padded alike -->
       <!-- the page titles: "CarPlay / Android Auto" / "Apple CarPlay" / "Android Auto" by the phone (plugin). Not the entry
            button's model 3, which stays as it is: start at boot broke with model 3 changed at run time (car 2026-11-28) -->
       <textIdModel id="759" textId="1" preinst="false"/>
@@ -350,10 +348,8 @@
       </hmiState>
       <!-- Projection gets a separate fullscreen TerminalUI. -->
       <terminalUI action="726" id="13" parentId="9071" textModel="759">
-        <components>
-          <!-- Fallback only if iDrive refuses the transition to page 9071. -->
-          <label id="848" model="763" text="                              Waiting for connection"><properties><property id="3" value="false"/></properties></label>
-        </components>
+        <!-- The video window owns the picture. Never draw connection UI beneath it. -->
+        <components/>
         <!-- OPTION in Android Auto / CarPlay (user 2026-11-28): iDrive's option panel of this state (as hmiStates'
              optionComponents in BMW's RHMI layouts), only Settings: page 40, BACK there goes back to this page -->
         <optionComponents>

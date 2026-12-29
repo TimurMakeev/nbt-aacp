@@ -3612,13 +3612,29 @@ static void window_policy(void)
     ui_unlock(ui);
 }
 
+/* Only continue an already visible foreground picture. The plugin removes
+ * this deadline on TerminalUI visibility loss. Missing events cannot keep the
+ * picture over iDrive indefinitely. Read only during a foreground exit. */
+static int exit_frame(long long now)
+{
+    long long until = 0;
+    const int fd = open("/fs/ram3/nbt-aa-exit-frame", O_RDONLY);
+    if (fd < 0) return 0;
+    const int valid = read(fd, &until, sizeof(until)) == sizeof(until);
+    close(fd);
+    return valid && now < until && until <= now + 4000;
+}
+
 static void window_policy_locked(void)
 {
     const long long now = now_ms();
     const int camera = camera_coming(now);   /* 2: reverse just engaged, 1: parking assistant on */
     /* a picture of this session first: the stream still holds the previous session's last one */
     const int page = access(HIDDEN_FILE, F_OK) != 0;
-    const int behind = !camera && access(BEHIND_FILE, F_OK) == 0, was_behind = g_win.behind;
+    const int was_behind = g_win.behind;
+    const int leaving = !page && !camera && !was_behind && g_win.shown == 1 &&
+                        g_win.last_picture && exit_frame(now);
+    const int behind = !leaving && !camera && access(BEHIND_FILE, F_OK) == 0;
     int show = g_win.last_picture && (page || behind) && session_running(now) && !debug_interaction(now) && camera != 2;
     if (!page && !behind)
         g_win.away_at = now;
@@ -3641,7 +3657,8 @@ static void window_policy_locked(void)
     else {
         if (!g_win.hide_from)
             g_win.hide_from = now + 400;
-        if (g_win.shown == 1 && now < g_win.hide_from && !camera && !was_behind)   /* behind: iDrive's page is over it */
+        /* Count the normal 400 ms grace from key-down, not from visibility loss. */
+        if (leaving || (g_win.shown == 1 && now < g_win.hide_from && !camera && !was_behind))   /* behind: iDrive's page is over it */
             show = 1;   /* not yet */
     }
     if (show)

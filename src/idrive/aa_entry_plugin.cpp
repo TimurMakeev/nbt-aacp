@@ -171,8 +171,11 @@ const unsigned kEvOpenApp=785, kOpenAppAction=728;
 const char* const kTuiKey="/fs/ram3/nbt-aa-tuikey";
 const char* const kRekey="/fs/ram3/nbt-aa-rekey";
 const unsigned kHoldState=13, kFocus=1, kVisible=11;
+// Knob starts the exit before releasing fullscreen. End it on actual page
+// disappearance, even when iDrive delivers visibility before focus.
+const char* const kExitFrame="/fs/ram3/nbt-aa-exit-frame";
 const unsigned kPreviewState=9071, kPreviewButton=9072;
-const unsigned kHoldStatusModel=761, kStatusLabel=41, kFallbackLabel=848;
+const unsigned kHoldStatusModel=761, kStatusLabel=41;
 const unsigned kStepLabel=1084, kStepSecond=1085, kStepModel1=1086, kStepModel2=1087, kStepWidth=30;
 const unsigned kWaiting=8136, kDisconnected=8137, kEvConnect=9077;
 // TERMINALUI_VIDEMODEVISIBLE: the page's layer for a video behind iDrive's window (rules_patch.hpp). The plugin
@@ -1443,19 +1446,13 @@ public:
     static bool decoded() {
         return pictureUp()&&access(kNoPicture,F_OK)!=0;
     }
-    void visible(unsigned id,bool on) {
-        static bmw::Parcel* yes=new bmw::Parcel(true);
-        static bmw::Parcel* no=new bmw::Parcel(false);
-        app->setProperty(id,kPropVisible,on?*yes:*no);
-    }
     // Direct entry and a dropped stream share the same recovery path.
-    // Keep an emergency label if iDrive ignores the navigation event.
+    // Retry native navigation without drawing anything underneath the video.
     void waitInstead(unsigned /*text*/,bool runningNow) {
         if(!holdFocused()||preview.focused||g_keyOff||g_pdcActive||g_gear==kGearReverse||
            g_appOver==1||access(kLeave,F_OK)==0)return;
         if(runningNow&&decoded()){
             if(waitSince){
-                visible(kFallbackLabel,false);
                 // No new focus callback: undo the hide before receivers stop
                 // preparing frames. The guards above still give cameras and leave keys priority.
                 unlink(kHidden);
@@ -1482,7 +1479,6 @@ public:
         touch(kHidden);
         touch(kConnecting);
         app->setProperty(kHoldState,kTuiFullscreenProperty,*off);
-        visible(kFallbackLabel,true);
         showUntilMs=showRetryAtMs=0;
         preview.requested=waitSince;
         plog("CarPlay connection: return to native page",0);
@@ -1960,7 +1956,7 @@ public:
                 }
             }
             // the picture first: the rest of this took up to 0.23 s, the empty page on the screen (car 2026-12-22)
-            unlink(kTuiKey);unlink(kLeave);   // keys from before this focus do not count; from the next line on they do
+            unlink(kExitFrame);unlink(kTuiKey);unlink(kLeave);   // keys from before this focus do not count; from the next line on they do
             if(!g_pdcActive)unlink(kHidden);
             // iDrive's popup moves out over the picture first; coming from another page (a long BACK, the menu entry) the
             // picture is in front at once (owner 2026-12-23: that second of iDrive's animation at every long BACK)
@@ -1975,7 +1971,6 @@ public:
         }
         else {
             if(e->waitSince){
-                e->visible(kFallbackLabel,false);
                 e->waitSince=0;
                 if(!e->preview.armed)unlink(kConnecting);
             }
@@ -2017,6 +2012,7 @@ public:
         HoldSlot* s=static_cast<HoldSlot*>(self); Entry* e=s->e;
         bool visible=false;p.readBool(visible);
         if(visible)e->visibleMask|=1u<<s->idx; else e->visibleMask&=~(1u<<s->idx);
+        if(!e->holdVisible())unlink(kExitFrame);
         // car 2026-12-17: at R, how long iDrive keeps this page on the screen before its camera (the flash)
         plog(visible?"hold visible 1, level":"hold visible 0, level",(int)s->idx);
         if(e->holdFocused())return true;
@@ -2185,6 +2181,7 @@ bool PreviewPage::focus(void* self,const bmw::Parcel& p) {
     const long long now=now_ms();
     const bool requested=page->requested && now-page->requested<2000;
     page->requested=0;
+    unlink(kExitFrame);
     // Like holdFocus, acknowledge a return from side view. The decoder
     // must still wait for BMW's stream to close before preparing a frame.
     if(g_appOver!=1&&g_gear!=kGearReverse)sideClosed();
@@ -2515,6 +2512,7 @@ void Checker::run() {
     if(unlink(kLeave)==0){
         plog("check: leave key");
         g_driverLeftMs=now_ms();touch(kHidden);
+        if(!e->holdVisible())unlink(kExitFrame);
         if(key[0]!='O')e->behindOffMs=now_ms()+1000;   // iDrive's page is drawn by then; OPTION's panel stands over ours
         e->showUntilMs=0;e->showRetryAtMs=0;
         return;
@@ -5084,6 +5082,7 @@ static bmw::IPluginApp* createImpl(bmw::IDispatcher& d,const char* name,const bm
     bmw::ActionDelegate onUninstallAsk={&g_sysHandlerObject,&uninstallAskFocus};
     app->addHandler(kUninstallState,kFocus,onUninstallAsk);
     created=true;
+    unlink(kExitFrame);
     touch(kHidden);   // nothing is shown before the page is opened
     unlink(kBehind);
     unlink(kShowRequest);                       // a request left from before this HMI start

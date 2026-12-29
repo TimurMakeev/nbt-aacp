@@ -11,6 +11,9 @@ rows=[e.get('id') for e in components if e.find("properties/property[@id='3'][@v
 assert rows==['41','9079'],rows
 assert components.find("label[@id='849']") is None
 assert xml.find(".//textIdModel[@textId='8139']") is None
+assert xml.find(".//textIdModel[@textId='8138']") is None
+assert not list(xml.find(".//terminalUI[@id='13']/components"))
+assert 'kFallbackLabel' not in plugin
 for label in ('41','1084','1085'):
     spinner=components.find("label[@id='%s']/properties/property[@id='8']" % label)
     assert spinner is None or spinner.get('value')=='false',label
@@ -43,7 +46,7 @@ int main(){
     touch(kNoPicture);g_pdcActive=true;entry.waitInstead(5,true);assert(!app.waits);
     app.fullscreen=true;
     g_pdcActive=false;entry.waitInstead(5,true);entry.waitInstead(5,true);
-    assert(app.waits==1&&app.visible[848]&&!app.fullscreen);
+    assert(app.waits==1&&!app.visible[848]&&!app.fullscreen);
     assert(!access(kConnecting,F_OK)&&!access(kHidden,F_OK));
     clockMs+=999;entry.waitInstead(5,true);assert(app.waits==1);
     ++clockMs;entry.waitInstead(5,true);assert(app.waits==2);
@@ -61,8 +64,8 @@ int main(){
     assert(access(kHidden,F_OK)!=0);
     assert(app.fullscreen&&!app.visible[848]&&!entry.waitSince&&access(kConnecting,F_OK));
     touch(kNoPicture);entry.waitInstead(5,true);assert(app.waits==3);
-    entry.active=false;entry.waitSince=0;entry.visible(848,false);
-    g_aaLeftMs=clockMs;focus(true);app.dispatch();
+    entry.active=false;entry.waitSince=0;touch(kExitFrame);
+    g_aaLeftMs=clockMs;focus(true);app.dispatch();assert(access(kExitFrame,F_OK)!=0);
     assert(!access(kConnecting,F_OK)&&app.visible[41]);
     clockMs+=1500;unlink(kNoPicture);tick();assert(app.opened==2);
     focus(false);passive();

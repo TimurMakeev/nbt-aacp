@@ -41,7 +41,7 @@ void touch(const char* file){fclose(fopen(file,"w"));}
 unsigned launches;
 void launchService(){++launches;}
 class Entry;
-''' + section('const unsigned kPreviewState=', '// --- the pages') + section('class PreviewPage :', 'class TargetPoll :') + r'''
+''' + section('const char* const kExitFrame=', '// --- the pages') + section('class PreviewPage :', 'class TargetPoll :') + r'''
 struct App {
     bmw::Runnable* job;
     bool visible[10000],fullscreen;
