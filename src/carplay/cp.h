@@ -234,8 +234,10 @@ int audio_stream_open(int type, const char* audio_type, unsigned long long forma
 void audio_stream_close(int type);   /* -1: all */
 struct bp;
 void audio_feedback(struct bp* streams, unsigned long long ntp);
-/* cp_codec.c: format bits, decoders (AAC-LC, Opus), the Opus encoder for the microphone */
-enum { CODEC_NONE, CODEC_LPCM, CODEC_AAC_LC, CODEC_OPUS };
+/* cp_codec.c: format bits, decoders (AAC-LC, Opus, ALAC), the Opus encoder for the microphone */
+enum { CODEC_NONE, CODEC_LPCM, CODEC_AAC_LC, CODEC_OPUS, CODEC_ALAC };
+extern int alac_frames;               /* frames in an ALAC packet (the SETUP's spf), set before decoder_open */
+void avcodec_lock(int on);            /* FFmpeg aborts when two threads open a decoder at once (cp_alt.c, cp_codec.c) */
 int audio_format(unsigned long long format, int* codec, int* rate, int* channels);   /* 0 = taken */
 const char* codec_name(int codec);
 extern volatile int audio_playing;   /* the iPhone's playback state (iAP2 NowPlaying): 1 playing */
