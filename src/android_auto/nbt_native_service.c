@@ -1150,6 +1150,14 @@ static int audio_source_f6(void)
     return !strncmp(b, "f6", 2) || !strncmp(b, "F6", 2);
 }
 
+/* 2012 software (NBT_A12201I, NBT_C12341I) has no Online Entertainment: BMW's player knows no such source, there is no folder,
+ * and the car refuses f3 (ERROR 42). There the sound plays as fc, Music Collection's multichannel source, on the same
+ * input_multich_0. Its slot HardDisk (/mnt/quota/mm/EntServer) is on in every car, with or without songs. */
+static int no_online_entertainment(void)
+{
+    return access("/mnt/quota/mm/EntServer", F_OK) == 0 && access("/mnt/quota/mm/OnlineEntertainment", F_OK) != 0;
+}
+
 /* ---- "Android Auto DPI" (Advanced, user 2026-12-08) ------------------------------------------------------------------ */
 
 /* The size of the phone's interface: the density in the service discovery (NBT_VID_DPI for the core, its fields 5 and
@@ -1506,7 +1514,8 @@ int main(int argc, char** argv)
      * the runtime directory brings back the cable setup: no media channel (the phone plays on its own jack), the
      * Android Auto source is AUX (bb) and choosing AUX opens Android Auto, as before. */
     if (access("media-jack", F_OK) != 0) {
-        const int f6 = audio_source_f6();   /* Compatibility > Audio source (see audio_source_f6) */
+        const int fc = no_online_entertainment();
+        const int f6 = !fc && audio_source_f6();   /* Compatibility > Audio source (see audio_source_f6) */
         setenv("NBT_SDR_DROP", "2,4", 1); /* services not offered to the phone (see NBT-AAD sdr_builder) */
         setenv("NBT_AA_MEDIA_OUT", f6 ? "input_stereo_1" : "input_multich_0", 0);
         /* keep channel 8 a GUIDANCE sink (car 2026-11-18: the NBT-AAD SDR builder retypes it to SYSTEM_AUDIO in its
@@ -1517,12 +1526,12 @@ int main(int argc, char** argv)
          * = only on Android Auto's own source */
         if (access("prompts-off", F_OK) != 0) setenv("NBT_AA_PROMPT_OUT", "input_stereo_3", 0);
         else { unsetenv("NBT_AA_PROMPT_OUT"); setenv("NBT_PROMPT_CONN", "0", 1); }
-        setenv("NBT_AUX_SOURCE", f6 ? "f6" : "f3", 0);
+        setenv("NBT_AUX_SOURCE", fc ? "fc" : f6 ? "f6" : "f3", 0);
         /* With F6 (OE_2), the Multimedia row, MEDIA, and PDC return all go through the plugin / CHmiBestStateService
          * directly; iDrive never picks F6 on its own, so keep NBT_AUX_OPENS_AA=0 on F6 to avoid false front-switches
          * if a MOST C03 confirmation arrives >3 s after our own source request. */
-        setenv("NBT_AUX_OPENS_AA", f6 ? "0" : "1", 0);
-        printf("[native] audio source %s: %s (package file audio-source%s)\n", f6 ? "F6" : "F3",
+        setenv("NBT_AUX_OPENS_AA", f6 || fc ? "0" : "1", 0);   /* fc has no row in iDrive either */
+        printf("[native] audio source %s: %s (package file audio-source%s)\n", fc ? "FC" : f6 ? "F6" : "F3",
                getenv("NBT_AA_MEDIA_OUT"), f6 ? " f6" : ": none, the default");
     } else {
         setenv("NBT_SDR_DROP", "2,4,9", 1);

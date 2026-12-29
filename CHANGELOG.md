@@ -75,6 +75,10 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   JayJay3071/nbt-android-auto #203): car (the controller, F02 with D12473I).
 - **The CarPlay / Android Auto entry is in Multimedia with 2012 software too.** It was at the end of Settings, where iDrive puts a
   plug-in whose type it doesn't know (rules files from MrMobbss and alexwafer, #348): host.
+- **Sound without a USB stick and without Bluetooth with 2012 software.** BMW's player there has no Online Entertainment, so our
+  source F3 was always refused. The plug-in sees that now and plays as the Music Collection's second source, FC. With songs in the
+  Music Collection BMW's player starts them on it, so it is told to stop (found with MrMobbss, #348): FC with an empty collection:
+  car (F10, NBT_A12201I), the rest host.
 - **CarPlay comes back after parking with 2012 software.** iDrive showed our page again but left it without the focus, so the picture
   stayed away until you pressed something. We ask for it ourselves after half a second now (found with MrMobbss's logs, #348): car
   (F10 with A12201I).

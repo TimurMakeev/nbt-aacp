@@ -731,7 +731,7 @@ void clearOutWant() {
     if (had || access(kOutWant, F_OK) == 0) unlink(kOutWant);
 }
 bool requestSource(nbt::most::Client& most, unsigned source) {
-    if (source == g_auxSource && g_auxSource == 0xF3) {
+    if (source == g_auxSource && (g_auxSource == 0xF3 || g_auxSource == 0xFC)) {   // both on input_multich_0
         if (FILE* f = fopen(kOutWant, "w")) fclose(f);
         pthread_mutex_lock(&g_outWantMx);
         g_outWantSince = nowMs();
@@ -1740,6 +1740,7 @@ pthread_mutex_t g_scrMx = PTHREAD_MUTEX_INITIALIZER;
 // on our device, else the first). Under g_scrMx.
 unsigned g_scrAddr = 0, g_scrInst = 0, g_scr = 0, g_scrChanges = 0;
 bool g_scrAsk = true, g_scrKnown = false;
+volatile unsigned g_diskPlayer = 0;     // the MOST device of BMW's disk player, AuxIn 24/40 (diskPlayerIfNeeded)
 void onScrInfo(uint32_t id, const uint8_t* p, uint32_t len, void*) {
     if (id != 0xC0000001u || len < 4) return;
     const uint32_t n = nbt::most::rdLe32(p);
@@ -1747,6 +1748,7 @@ void onScrInfo(uint32_t id, const uint8_t* p, uint32_t len, void*) {
     unsigned addr = 0, inst = 0;
     for (uint32_t i = 0; i < n && 4 + i * 4 + 4 <= len; ++i) {
         const unsigned a = nbt::most::rdLe16(p + 4 + i * 4), key = nbt::most::rdLe16(p + 6 + i * 4);
+        if (key == 0x2440) g_diskPlayer = a;
         if ((key >> 8) != 0xCF) continue;
         if (!addr || a == me) { addr = a; inst = key & 0xff; }
     }
@@ -2683,6 +2685,29 @@ void callIfNeeded() {
     pthread_mutex_unlock(&g_voiceMx);
 }
 
+// 2012 software: our source fc is Music Collection's own, and with songs on the disk BMW's player starts them when it comes on
+// (MrMobbss's car, #348). It gets the ConnectionMaster's own message (SourceActivity, 24/40 fkt 103: 0 off, 1 pause, 2 on) with
+// "off", once our source plays and again 2 s later, in case the car's "on" is the later one.
+volatile bool g_diskOff = false;
+void diskPlayerIfNeeded(nbt::most::Client& most) {
+    static long long again = 0;
+    const long long now = nowMs();
+    if (g_diskOff) { g_diskOff = false; again = now + 2000; }
+    else if (again && now >= again) again = 0;
+    else return;
+    nbt::most::Msg m;
+    m.txType = 0; m.varTag = 1; m.varVal = 0; m.hdrTag = 0xFFFFu;
+    m.dst = (uint16_t)g_diskPlayer; m.src = (uint16_t)most.deviceId(); m.fblock = 0x24; m.inst = 0x40; m.fkt = 0x103; m.opType = 0x6;
+    const uint8_t d[4] = { 0x02, 0x00, 0x02, 0x00 };   // handle, source 2 (the multichannel one), off
+    m.data.assign(d, d + 4);
+    printf("[Source] BMW's disk player (%04X) told off our source: %s\n", g_diskPlayer, g_diskPlayer && most.send(m) ? "sent" : "NOT sent");
+}
+void onDiskPlayer(const nbt::most::View& m, void*) {
+    printf("[Source] BMW's disk player answers: fkt %03X op %X:", m.fkt, m.op);
+    for (size_t i = 0; i < m.len && i < 8; ++i) printf(" %02x", m.data[i]);
+    printf("\n");
+}
+
 // from onSource: Android Auto's source muted / playing again / gone; other = the first connection in the table that is
 // not a main source, -1 none
 void voiceSourceState(int auxState, int other, const nbt::most::View& m) {
@@ -2708,6 +2733,7 @@ void voiceSourceState(int auxState, int other, const nbt::most::View& m) {
     for (size_t i = 2; i < m.len && i < 26; ++i) printf(" %02x", m.data[i]);
     printf(")\n");
     g_auxState = auxState;
+    if (auxState == 0 && g_auxSource == 0xFC && sessionRunning()) g_diskOff = true;
     if (g_voicePaused) {
         if (auxState > 0) g_voiceMuted = true;
         else if (auxState == 0 && g_voiceMuted) voiceResume("voice dialog or announcement over");
@@ -4850,6 +4876,7 @@ int main(int argc, char** argv) {
     if (!trace && (!most.addRoute(0xCF, nbt::most::kAny, nbt::most::kAny, nbt::most::kAny, &onScrStatus, NULL) ||
                    !most.setInfoTap(&onScrInfo, NULL)))
         printf("[Redirect] no room for iDrive's screen (HMIControl): the redirect goes without it\n");
+    if (!trace && g_auxSource == 0xFC) most.addRoute(0x24, 0x40, nbt::most::kAny, nbt::most::kAny, &onDiskPlayer, NULL);
     if (!most.start("NBTPROJ_KNOB")) return 3;
     printf("nbt_knob: observing the iDrive controller, forwarding to %s%s\n", g_fifo, seconds ? "" : " until SIGTERM");
     struct timespec t0, t;
@@ -4924,6 +4951,7 @@ int main(int argc, char** argv) {
         }
         favouritesIfNeeded(most);
         auxPendingIfNeeded(most);
+        diskPlayerIfNeeded(most);
         if (!trace) { screenIfNeeded(most); telStatusIfNeeded(most); redirectIfNeeded(most); }
         if (!trace) restoreSourceIfNeeded(most);       // before the play switch: sees the session start first
         playSwitchIfNeeded(most);
