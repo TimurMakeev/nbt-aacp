@@ -451,8 +451,8 @@ void reportConsumed() {
 // F3 (user 2026-12-04/06, OrpheeGT's finding): our music plays as main source f3, iDrive's Online Entertainment 1,
 // instead of f6 (GitHub issue #73: in cars with rear-seat screens f6 belongs to the rear and the car refuses it, so no
 // music). f3 plays io-amp input input_multich_0, which takes 8 channels, 16-bit, 44.1 kHz: left and right on 0 / 1 and
-// again on 2 / 3, as BMW's own player does (why: cp_audio.c, "the outputs"), zeros on 4..7, in 4096-byte buffers (256
-// frames, 5.8 ms; 11 in flight = about 64 ms of reserve as before, 3 if the input refuses 11). Only the first program to
+// again on 2 / 3, as BMW's own player does (why: cp_audio.c, "the outputs"), zeros on 4..7, in 8192-byte buffers (512
+// frames, 11.6 ms; 6 in flight, else 11 x 4096: why, cp_audio.c). Only the first program to
 // open that input is heard: it is opened at the session start and kept open, and nbt_knob asks for f3 only once
 // /fs/ram3/nbt-aa-out-open says so. The mix stays 48 kHz stereo (the phone sends music only at 48 kHz); one 48 -> 44.1
 // kHz conversion at this output (fillMulti). The car accepted f3 on 2026-11-18 (no OE coding).
@@ -516,7 +516,7 @@ bool openWith(Out& o, unsigned bytes, unsigned pkgs) {
 }
 
 bool openOut(Out& o) {
-    if (strstr(o.endpoint, "multich")) return openWith(o, 4096, 11) || openWith(o, 4096, 3);   // f3, see above
+    if (strstr(o.endpoint, "multich")) return openWith(o, 8192, 6) || openWith(o, 4096, 11);   // f3, see above
     if (openWith(o, g_pkgBytes, g_pkgs)) return true;
     if (g_pkgBytes == 1024 && g_pkgs == 2) return false;
     return openWith(o, 1024, 2);   // car-tested 2026-11-18
@@ -527,7 +527,7 @@ void closeOut(Out& o) {
 }
 
 // one buffer: wait for the input to ask, fill, hand back. false = nothing done (caller loops). The first buffers are
-// filled at once (2, as before; with more than 3 in flight, all but one: f3's 11), then one per package time.
+// filled at once (2, as before; with more than 3 in flight, all but one: f3's 6), then one per package time.
 unsigned primeCount(const Out& o) { return o.pkgs > 3 ? o.pkgs - 1 : 2; }
 bool pump(Out& o, void (*fill)(int16_t*, size_t)) {
     void* buf = 0;

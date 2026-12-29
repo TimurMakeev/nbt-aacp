@@ -599,14 +599,14 @@ static void three_writes(int multich)
 
 /* 15. the prompt output's rate: the mix's own; 48 kHz if the input refuses that; the main output on input_stereo_1 always
  * 48 kHz */
-static unsigned g_opened[4], g_opens, g_refuse;
+static unsigned g_opened[4], g_opens, g_refuse;   /* the rate or the buffer size the input refuses */
 static int dev_open(void** h, const struct a2i_config* c)
 {
     static int one;
     if (g_opens < 4)
         g_opened[g_opens] = c->rate;
     ++g_opens;
-    if (c->rate == g_refuse)
+    if (c->rate == g_refuse || c->buffer_bytes == g_refuse)
         return 5;
     *h = &one;
     return 0;
@@ -631,6 +631,14 @@ static void prompt_rate_checks(void)
     snprintf(g_main.endpoint, sizeof(g_main.endpoint), "input_stereo_1");
     g_opens = 0;
     check(!out_open(&g_main) && g_opens == 1 && g_main.rate == 48000, "main output on input_stereo_1: 48 kHz, as before");
+    snprintf(g_main.endpoint, sizeof(g_main.endpoint), "input_multich_0");
+    g_opens = g_refuse = 0;
+    check(!out_open(&g_main) && g_opens == 1 && g_main.buffers == 6 && g_main.package_ms == 11,
+          "main output on input_multich_0: 6 buffers of 11.6 ms");
+    g_opens = 0;
+    g_refuse = 8192;
+    check(!out_open(&g_main) && g_opens == 2 && g_main.buffers == 11 && g_main.package_ms == 5,
+          "main output on input_multich_0, 8192 bytes refused: 11 buffers of 5.8 ms, as before");
     check(!prompt_opens(MULTI_RATE, 0) && g_opens == 1 && g_prompt.rate == 44100 && g_prompt.package_ms == 23,
           "prompt output, mix 44.1 kHz: opened at 44.1 kHz, one buffer 23 ms");
     g_seed = 348;

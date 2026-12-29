@@ -190,6 +190,13 @@ static void slowFill(int16_t* o, size_t frames) {
     const long long t = usNow();
     while (usNow() - t < g_fillUs) {}
 }
+static uint32_t g_devRefuse;   // the buffer size the input refuses
+static int devOpen(void** h, const A2ICfg* c) {
+    static int one;
+    if (c->buffer_size == g_devRefuse) return 5;
+    *h = &one;
+    return 0;
+}
 // 2 s of the writer's pump: packages written and the buffers the input played (+3 in reserve)
 static void paced(unsigned fillUs, unsigned* written, unsigned* slots, bool multich = false) {
     a_notify = devNotify; a_getbuf = devGetbuf; a_write = devWrite;
@@ -367,6 +374,12 @@ int main() {
         paced(0, &written, &slots, q != 0);
         check(g_devFlags[0] == (q ? 0xb0100800u : 0) && !g_devFlags[1] && !g_devFlags[2],
               q ? "AA f3's input: the first package says stereo, 44.1 kHz" : "AA stereo input: no layout");
+        Out o;
+        memset(&o, 0, sizeof(o));
+        o.name = "test"; snprintf(o.endpoint, sizeof(o.endpoint), "input_multich_0");
+        a_open = devOpen; g_devRefuse = q * 8192;
+        check(openOut(o) && o.pkgBytes == (q ? 4096 : 8192) && o.pkgs == (q ? 11 : 6) && o.pkgMs == (q ? 5 : 11),
+              q ? "AA f3's input, 8192 bytes refused: 11 packages of 5.8 ms, as before" : "AA f3's input: 6 packages of 11.6 ms");
     }
 
     printf("%d checks, %d failed\n", g_checks, g_failed);

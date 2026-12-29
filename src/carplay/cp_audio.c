@@ -1039,8 +1039,9 @@ void audio_feedback(struct bp* streams, unsigned long long ntp)
 /* ---- the outputs ----
  * F3 (user 2026-12-04/06, OrpheeGT's finding): our music plays as main source f3, iDrive's Online Entertainment 1,
  * instead of f6 (GitHub issue #73: in cars with rear-seat screens f6 belongs to the rear and the car refuses it, so no
- * music). f3 plays io-amp input input_multich_0, which takes 8 channels, 16-bit, 44.1 kHz, in 4096-byte buffers (256
- * frames, 5.8 ms; 11 in flight = about 64 ms of reserve as before, 3 if the input refuses 11). As BMW's own player fills
+ * music). f3 plays io-amp input input_multich_0, which takes 8 channels, 16-bit, 44.1 kHz, in 8192-byte buffers (512
+ * frames, 11.6 ms; 6 in flight, one of them always free = 58 ms of reserve, as with 11 x 4096, which it gets if the input
+ * refuses 6 x 8192; BMW's own player opens it with 2 x 65536, issue 408). As BMW's own player fills
  * it (audio-device-stereo-downmix in io-media-cinemo.cfg): a stereo mix on channels 0 / 1, the sound itself from channel
  * 2 on (stereo: 2 / 3), and its layout with the first write. BMW's 2014 software plays f3 from 0 / 1, its 2013 software
  * from 2 on, where we sent zeros until 2026-12-27: no sound. Only the first program to open that input is heard: it is
@@ -1072,7 +1073,7 @@ static int g_elsewhere, g_ready;   /* prompts to the prompt output / b8 is built
 static double g_duck = 1.0;
 static unsigned g_duck_hold;   /* frames the music stays down after the last sound in a prompt */
 
-static int out_open_with(struct out* o, unsigned buffers, unsigned stereo_rate)
+static int out_open_with(struct out* o, unsigned buffers, unsigned bytes, unsigned stereo_rate)
 {
     struct a2i_config c;
     int r;
@@ -1085,7 +1086,7 @@ static int out_open_with(struct out* o, unsigned buffers, unsigned stereo_rate)
     c.direction = 0;
     c.one = 1;
     c.buffers = buffers;
-    c.buffer_bytes = 4096;
+    c.buffer_bytes = bytes;
     c.channels = o->multich ? MULTI_CHANNELS : 2;
     c.bytes_per_sample = 2;
     c.rate = o->rate;
@@ -1098,15 +1099,16 @@ static int out_open_with(struct out* o, unsigned buffers, unsigned stereo_rate)
     o->last_write = 0;
     r = g_a2i.open(&o->h, &c);
     if (r || !o->h) {
-        say("audio: %s output %s (%u x 4096 bytes, %u ch %u Hz): open failed (%d %s)", o->name, o->endpoint, buffers,
-            c.channels, o->rate, r, g_a2i.error ? g_a2i.error(r) : "");
+        say("audio: %s output %s (%u x %u bytes, %u ch %u Hz): open failed (%d %s)", o->name, o->endpoint, buffers,
+            bytes, c.channels, o->rate, r, g_a2i.error ? g_a2i.error(r) : "");
         o->h = 0;
         return -1;
     }
-    o->package_ms = 4096 / o->frame_bytes * 1000 / o->rate;
+    o->package_ms = bytes / o->frame_bytes * 1000 / o->rate;
     if (o->package_ms < 1)
         o->package_ms = 1;
-    say("audio: %s output %s open (%u x 4096 bytes, %u ch %u Hz)", o->name, o->endpoint, buffers, c.channels, o->rate);
+    say("audio: %s output %s open (%u x %u bytes, %u ch %u Hz)", o->name, o->endpoint, buffers, bytes, c.channels,
+        o->rate);
     return 0;
 }
 
@@ -1117,10 +1119,10 @@ static int out_open_with(struct out* o, unsigned buffers, unsigned stereo_rate)
 static int out_open(struct out* o)
 {
     if (strstr(o->endpoint, "multich"))   /* f3, see above */
-        return out_open_with(o, 11, MULTI_RATE) && out_open_with(o, 3, MULTI_RATE) ? -1 : 0;
-    if (o == &g_prompt && RATE != STEREO_RATE && out_open_with(o, 3, (unsigned)RATE) == 0)
+        return out_open_with(o, 6, 8192, MULTI_RATE) && out_open_with(o, 11, 4096, MULTI_RATE) ? -1 : 0;
+    if (o == &g_prompt && RATE != STEREO_RATE && out_open_with(o, 3, 4096, (unsigned)RATE) == 0)
         return 0;
-    return out_open_with(o, 3, STEREO_RATE);
+    return out_open_with(o, 3, 4096, STEREO_RATE);
 }
 
 static void out_close(struct out* o)
@@ -1483,7 +1485,7 @@ static void mix_prompt(short* o, unsigned frames)
 }
 
 /* one buffer: wait until the input wants it, fill, hand it over; 0 = nothing done. The first buffers are filled at once
- * (2, as before; with more than 3 in flight, all but one: f3's 11), then one per package time. */
+ * (2, as before; with more than 3 in flight, all but one: f3's 6), then one per package time. */
 static int pump(struct out* o, void (*fill)(short*, unsigned))
 {
     void* b = 0;
