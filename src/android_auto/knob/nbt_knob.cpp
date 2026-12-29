@@ -3989,7 +3989,7 @@ void listFile(bool open) {
 // the base cluster's icon for a list (kbasic::Icon): the overlay menu keeps BMW's radio one
 uint8_t basicIcon(Kind k) {
     switch (k) {
-    case kMedia: return kbasic::kIconMedia;
+    case kMedia: case kSongs: return kbasic::kIconMedia;
     case kRecents: case kFavs: return kbasic::kIconPhone;
     case kRing: return kbasic::kIconRing;
     case kDial: case kCall: case kEnded: return kbasic::kIconCall;
@@ -3997,11 +3997,12 @@ uint8_t basicIcon(Kind k) {
     }
 }
 
+bool clusterRussian();
 // the whole list, under a new id, as the HMI: content (transmission type 1), position, info
 void show(nbt::most::Client& most, const char* why) {
     List& c = g_cur;
     c.id = newId();
-    if (g_basic) sendLine(most, kbasic::listLine(c.rows, c.focus, c.act, basicIcon(c.kind)));
+    if (g_basic) sendLine(most, kbasic::listLine(c.rows, c.focus, c.act, basicIcon(c.kind), clusterRussian()));
     else {
         send(most, kombi::kContent, kombi::content(c.id, c.rows), 1);
         send(most, kombi::kPosition, kombi::position(c.id, (unsigned)c.rows.size(), c.active, c.focus), 0);
@@ -4022,7 +4023,7 @@ void show(nbt::most::Client& most, const char* why) {
            c.active ? ", marked" : "");
 }
 void position(nbt::most::Client& most) {
-    if (g_basic) sendLine(most, kbasic::listLine(g_cur.rows, g_cur.focus, g_cur.act, basicIcon(g_cur.kind)));
+    if (g_basic) sendLine(most, kbasic::listLine(g_cur.rows, g_cur.focus, g_cur.act, basicIcon(g_cur.kind), clusterRussian()));
     else send(most, kombi::kPosition, kombi::position(g_cur.id, (unsigned)g_cur.rows.size(), g_cur.active, g_cur.focus), 0);
     listFile(true);
 }

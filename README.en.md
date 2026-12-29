@@ -39,6 +39,10 @@ iDrive and the web interface share the same saved preference. Resetting settings
 - **iDrive Touch.** Optional map gestures for CarPlay are experimental and off by default.
 - **Language.** Russian translations cover iDrive menus, cluster lists, the installer and the web interface. The web interface has its own language selector.
 
+### Music over wireless CarPlay
+
+AAC is the default. To let the iPhone choose ALAC as well, select **Settings → Sound → Allow ALAC over Wi-Fi (CarPlay, beta)** and reconnect. The phone may still choose AAC. Wired CarPlay and Android Auto are unaffected. Clear the checkbox and reconnect to restore the default.
+
 ## Downloads and source
 
 Choose the Windows x64 executable, the macOS Universal app or the Python package from the [Releases page](https://github.com/TimurMakeev/nbt-aacp/releases). All three contain the same NBT files. The release includes SHA-256 checksums.
@@ -128,7 +132,7 @@ Turn arrows come from **Apple Maps, Google Maps, Waze and Yandex** on CarPlay, a
 | **2015** | ![works](https://img.shields.io/badge/works-2ea44f?style=flat-square) | | K15072A, L15181A, L15184A, L15325B, M15392A |
 | **2014** | ![works](https://img.shields.io/badge/works-2ea44f?style=flat-square) | One X5 F15 has no music so far | G14024I, H14163B, H14174A, H14202A, I14275A, I14375A, I14472A, L14275A, L14472A |
 | **2013** | ![works](https://img.shields.io/badge/works-2ea44f?style=flat-square) | No music at first? [One setting](#troubleshooting) | B13185A, B13222A, B13322A |
-| **2012** | ![partly](https://img.shields.io/badge/partly-d29922?style=flat-square) | Picture, calls, Siri and navigation voice work. **No music**, and the controller needs a [change by hand](#troubleshooting) | A12201I, C12341I, D12505I |
+| **2012** | ![partly](https://img.shields.io/badge/partly-d29922?style=flat-square) | Music via FC is experimental. [Details](#nbt-2012) | A12201I, C12341I, D12505I |
 | Alpine units | ![works](https://img.shields.io/badge/works-2ea44f?style=flat-square) | Two owners so far | ALB095, ALB1166, N135675 |
 | Another iDrive | ![no](https://img.shields.io/badge/no-cf222e?style=flat-square) | CIC (iDrive 3), NBT Evo (iDrive 5 and 6), EntryNav and everything newer | |
 
@@ -139,6 +143,11 @@ F45, F80, F82, F85, the i3 (I01) and the MINI F56. Yours isn't in the list? With
 
 [![All 133 owner reports](https://img.shields.io/badge/All%20133%20owner%20reports-0a84ff?style=for-the-badge)](docs/COMPATIBILITY.md)
 [![Add yours](https://img.shields.io/badge/Add%20yours-2ea44f?style=for-the-badge)](https://github.com/valinet/nbt-aacp/discussions/new?category=compatibility-reports)
+
+<a name="nbt-2012"></a>
+### NBT software from 2012
+
+Original 2012 software lacks the usual F3 music source. This fork includes the experimental FC fallback from build 191. It uses the Music Collection input. Results can vary with the firmware and the contents of the car’s music library. See [compatibility reports](docs/COMPATIBILITY.md) for individual cars.
 
 <a name="clusters"></a>
 ### Which cluster do I have?
@@ -220,8 +229,8 @@ Before installing, review the [known limitations](#known-limitations) and the [d
 - **The original NBT**: [check yours](#compatibility).
 - **Windows x64** for the .exe or **macOS** for the Universal app. You can also use the
   [Python version](installer/README.md#without-the-app-windows-macos-linux).
-- **REMOTE_HMI and TERMINAL_UI active in the HU_NBT coding**, with E-Sys or any other coding tool. Not coded? Tick **Install with
-  SRM (without REMOTE_HMI coding)** in the installer instead ([new too](docs/SRM.md)).
+- Enable **REMOTE_HMI** in HU_NBT or select **Install with SRM** in the [installer](docs/SRM.md).
+- Leave **TERMINAL_UI** unchanged. The plug-in does not require it.
 - **A good, short USB data cable** for the phone, or [one of the six adapters](#wi-fi-adapters).
 - **For the USB stick way:** a stick you can erase (FAT32).
 - **For the network way:** an ENET cable to the OBD port, and **SSH root access** to the NBT. Unlock it once with
@@ -232,7 +241,7 @@ Before installing, review the [known limitations](#known-limitations) and the [d
 
 1. **Download the installer** from [Releases](https://github.com/TimurMakeev/nbt-aacp/releases) and start it.
 2. Set **Method** to **USB stick**, choose the stick, and leave **Slot** on *the one not running (default)*.
-   **Format the drive as FAT32 first** erases everything on the stick.
+   **Format the drive as FAT32 first** erases everything on the stick. A USB installation only needs SRM if REMOTE_HMI is off.
 3. Click **Write USB update**. The stick now holds `UPD12345.BIN`.
 4. In the car, plug it in and open <kbd>MENU</kbd> → **Settings** → **Software update**. iDrive then reports an error, such as
    "Operation currently not available": that's expected, the files are already on the head unit by then.
@@ -316,8 +325,8 @@ Hold <kbd>BACK</kbd> → press <kbd>OPTION</kbd> → **Settings**. The ones most
 |---|---|
 | **The phone is plugged in or paired, but nothing starts** | Tick it in [Settings](#settings) → Connections. Wireless: [if it doesn't connect](docs/WIRELESS.md#if-it-doesnt-connect) |
 | **CarPlay keeps dropping, or the Trust prompt disappears** | Nearly always the cable: a short, good one, straight into the car's USB port. Then tick **Limit supplied power** |
-| **No music, but calls and navigation voice work** | Sound → **Playback method** → **Legacy (F6)**, then restart. Still silent? [Being worked on](https://github.com/valinet/nbt-aacp/discussions/238) |
-| **The controller does nothing in CarPlay (NBT of 2012)** | One line in `boot.sh`: [how the owners did it](https://github.com/JayJay3071/nbt-android-auto/issues/203) |
+| **No music, but calls and navigation voice work** | Check [2012 software](#nbt-2012). For newer firmware try Sound → **Playback method** → **Legacy (F6)** and restart. |
+| **Controller on early NBT versions** | See [controller troubleshooting](docs/TROUBLESHOOTING.md#the-controller-does-nothing-nbt-of-2012). |
 | **Nothing in Multimedia, and holding <kbd>BACK</kbd> does nothing** | It isn't running: [coding, restart, install again](docs/TROUBLESHOOTING.md#it-isnt-there-at-all) |
 | **No arrows in the cluster or the HUD** | Tick **Show directions in cluster / HUD** and start a route. Some 6WA cars [need one more file](docs/CLUSTER-GUIDANCE.md#options) |
 | **No arrows, and the 6WB is a retrofit** | It's the coding of the retrofit, not the plug-in. [Set these two values](docs/TROUBLESHOOTING.md#retrofitted-6wb-no-arrows) before you report it |
@@ -327,7 +336,7 @@ Hold <kbd>BACK</kbd> → press <kbd>OPTION</kbd> → **Settings**. The ones most
 
 ### Known limitations
 
-- **NBT software of 2012:** no music from the phone, and the controller needs a change by hand.
+- Music support on [2012 firmware](#nbt-2012) is experimental.
 - **"Wireless CarPlay" boxes don't work:** they need a USB role switch the NBT can't do.
 - **Rear-seat entertainment:** leave Playback method on Automatic. On Legacy (F6) the rear gets no sound from the phone, and one F02
   had no music in front either.

@@ -55,7 +55,7 @@ void oeEnsureDeferredLocked(){}
 void addRow(unsigned long,int cmd,unsigned long target,int){assert(cmd==4);registered=target;}
 unsigned long g_oeAdd=(unsigned long)addRow;
 void oeNavigate(void*,long,unsigned long target,int,int){navigated=target;}
-''' + section(plugin,'static unsigned long oeRowTargetLocked()', '// Deferred registration') + section(plugin,'static unsigned long oeEntryTarget(', 'static void oeHookSvcProvChanged(') + r'''
+''' + section(plugin,'static unsigned long oeRowTargetLocked()', 'static void oeSetParentLocked()') + section(plugin,'static unsigned long oeEntryTarget(', 'static void oeHookSvcProvChanged(') + r'''
 void expect(unsigned long target){
     assert(oeHookGetBestState(0,0,0,0)==target);
     assert(oeHookGetBestStateImpl(0,0)==target);
@@ -67,6 +67,13 @@ void expect(unsigned long target){
 }
 int main(){
     int row=0;
+    while(row<kBoxCount && kBoxes[row].action!=3931)++row;
+    assert(row<kBoxCount && kBoxes[row].model==3932 && !boxTicked(row));
+    boxSet(row,true);
+    assert(boxTicked(row) && flagSet(kFlagAlac) && !flagSet(kFlagMediaList));
+    resetAll();
+    assert(!boxTicked(row));
+    row=0;
     while(row<kBoxCount && kBoxes[row].action!=912)++row;
     assert(row<kBoxCount && kBoxes[row].model==913 && !boxTicked(row));
     boxSet(row,true);

@@ -127,6 +127,7 @@
       <raAction id="736"/>
       <raAction id="739"/>
       <raAction id="3921"/>
+      <raAction id="3931"/>
     </actions>
     <models>
       <textIdModel id="3" textId="1" preinst="false"/>
@@ -276,6 +277,7 @@
       <raBoolModel id="788"/>
       <raBoolModel id="782"/>
       <raBoolModel id="3922"/>
+      <raBoolModel id="3932"/>
       <textIdModel id="14600" textId="14600" preinst="false"/>
       <textIdModel id="16406" textId="16406" preinst="false"/>
       <textIdModel id="12833" textId="12833" preinst="false"/>
@@ -288,6 +290,7 @@
       <textIdModel id="7920" textId="7920" preinst="false"/>
       <textIdModel id="12908" textId="12908" preinst="false"/>
       <textIdModel id="12911" textId="12911" preinst="false"/>
+      <textIdModel id="7930" textId="7930" preinst="false"/>
       <textIdModel id="13130" textId="13130" preinst="false"/>
       <textIdModel id="16403" textId="16403" preinst="false"/>
       <textIdModel id="16409" textId="16409" preinst="false"/>
@@ -473,6 +476,7 @@
           <gauge action="931" changeAction="1111" id="930" model="933" textModel="932"/>
           <!-- audio-source f6 (Legacy), none: F3; native_service at its start -->
           <list id="4060" model="4061" action="4062"/>
+          <checkbox id="3930" action="3931" model="3932" textModel="7930" text="Allow ALAC over Wi-Fi (CarPlay, beta)"/>
           <checkbox id="902" action="903" model="904" textModel="12902" text="Resume playback when session starts"/>
           <checkbox id="1110" action="1108" model="1109" textModel="13110" text="Always resume playback when displaying the image"/>
           <checkbox id="836" action="733" model="786" textModel="12836" text="Restore audio source when session ends"/>

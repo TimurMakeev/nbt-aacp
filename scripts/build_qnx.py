@@ -435,7 +435,7 @@ def carplay(b, tlsinc, tlslibs):
     alt_flags = ["-DCP_ALT", "-I" + (w / "ffmpeg-lib/include").as_posix(), "-I" + (w / "ffmpeg").as_posix()]
     b.say("nbt_carplay: the AltScreen's turn card %s" % ("with FFmpeg" if alt else "left out (no FFmpeg libraries)"))
     for c in CARPLAY:
-        jobs.append((b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99", *inc, *(alt_flags if alt and c in ("cp_alt", "cp_codec") else []),
+        jobs.append((b.cc("-O2", "-Wall", "-Wextra", "-Wc,-std=gnu99", *inc, *(alt_flags if alt and c in ("cp_alt", "cp_codec", "cp_airplay") else []),
                           "-c", c + ".c", "-o", (objects / ("cp-" + c.split("/")[-1] + ".o")).as_posix()),
                      w / "src/carplay"))
     ok = all(b.run_all(jobs))

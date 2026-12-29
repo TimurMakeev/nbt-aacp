@@ -64,8 +64,6 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 
 ### Early NBT software (2012, early 2013)
 
-- **With 2012 software there is still no music from the phone.** The source for it isn't in BMW's program there. The README says now
-  which newer NBT software to put in, and what that takes (#348).
 - **Music on the normal playback method with 2013 software (B13185A, B13322A).** It was silent there and only Legacy (F6) worked.
   That sound input has 8 channels: BMW's 2014 software plays the first two, the 2013 one plays from the third on, and we only filled
   the first two. Now both pairs are filled, the way BMW's own player does it (#348): car (F10 and F31 with

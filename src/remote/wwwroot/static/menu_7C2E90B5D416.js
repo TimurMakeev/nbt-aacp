@@ -182,6 +182,7 @@ const Menu_Captions = {
     "Hold BACK button to open CarPlay / Android Auto": "[[Hold BACK button to open CarPlay / Android Auto]]",
     "Hold steering wheel voice button for Siri / Gemini": "[[Hold steering wheel voice button for Siri / Gemini]]",
     "Use controller touchpad in CarPlay / Android Auto": "[[Use controller touchpad in CarPlay / Android Auto]]",
+    "Allow ALAC over Wi-Fi (CarPlay, beta)": "[[Allow ALAC over Wi-Fi (CarPlay, beta)]]",
     "Touchpad map gestures (CarPlay, beta)": "[[Touchpad map gestures (CarPlay, beta)]]",
     "Show directions in cluster / HUD": "[[Show directions in cluster / HUD]]",
     "Show speed limit": "[[Show speed limit]]",

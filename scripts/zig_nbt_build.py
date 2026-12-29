@@ -1,5 +1,6 @@
 """Experimental offline Zig/Clang build. Never writes to installer/payload or connects to a vehicle."""
 import argparse
+import hashlib
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -63,6 +64,17 @@ def jobs(out):
     mbed = w / 'mbedtls-3.6.7'
     lw = w / 'lwip/src'
     cfg = w / 'ffmpeg-config'
+    # The local H.264 checkout may predate ALAC. Stage only missing objects under build/.
+    ffconfig = aa / 'decoder/ffmpeg'
+    extra = Path('build/ff-extra')
+    for line in (ffconfig/'sources.txt').read_text().splitlines():
+        if not line or line.startswith('#'): continue
+        digest, name = line.split()
+        if name not in ('libavcodec/alac.c','libavcodec/alac_data.c','libavcodec/unary.h','libavcodec/alac_data.h'): continue
+        source = w/'ffmpeg'/name
+        if not source.exists(): source = extra/name
+        if hashlib.sha256(source.read_bytes()).hexdigest() != digest:
+            raise ValueError(f'Unexpected FFmpeg source: {source}')
     headers = out / 'include'
     headers_by_name = dict.fromkeys(C_HEADERS, 'posix_nbt.h')
     headers_by_name.update(dict.fromkeys(('sys/socket.h', 'sys/un.h', 'netinet/in.h', 'netinet/tcp.h',
@@ -85,20 +97,25 @@ def jobs(out):
     for name in ('config.h', 'libavutil/avconfig.h', 'libavutil/ffversion.h', 'vdpau/vdpau.h', 'vdpau/vdpau_x11.h'):
         dst = headers / name
         dst.parent.mkdir(exist_ok=True, parents=True)
-        shutil.copyfile(cfg / (name if name.startswith('vdpau/') else dst.name), dst)
+        src = ffconfig/'config.h' if name == 'config.h' else cfg / (name if name.startswith('vdpau/') else dst.name)
+        shutil.copyfile(src, dst)
     ff = inc(w / 'ffmpeg') + ['-DHAVE_AV_CONFIG_H', '-fno-pic', '-fomit-frame-pointer',
                               '-Wno-error=incompatible-function-pointer-types', '-Wno-error=incompatible-pointer-types']
-    for name in (cfg / 'objects.txt').read_text().split():
+    for name in (ffconfig / 'objects.txt').read_text().split():
         if name.endswith('.c'):
             # The i386 CABAC inline asm needs EBP. Its C callers already align
             # to 16 bytes, so it can omit a separate realignment prologue.
             opts = ['-mno-stackrealign'] if name == 'libavcodec/h264_cabac.c' else []
-            yield name.split('/')[0], w / 'ffmpeg' / name, ff + opts
+            source = w / 'ffmpeg' / name
+            if not source.exists(): source = extra/name
+            if name in ('libavcodec/alac.c','libavcodec/alac_data.c'):
+                opts += inc(w/'ffmpeg/libavcodec',extra/'libavcodec')
+            yield name.split('/')[0], source, ff + opts
     base = inc(cp, cp/'lwip_port', lw/'include', w/'monocypher/src', w/'monocypher/src/optional',
                w/'opus/include', w/'faad2/include', mbed/'include')
     pipe = ['-Dpopen=nbt_read_open','-Dpclose=nbt_read_close']
     for name in q.CARPLAY:
-        yield 'carplay', cp/(name+'.c'), base + (pipe if name=='cp_usb' else []) + (ff + ['-DCP_ALT'] if name == 'cp_alt' else [])
+        yield 'carplay', cp/(name+'.c'), base + (pipe if name=='cp_usb' else []) + (ff + ['-DCP_ALT'] if name in ('cp_alt','cp_codec','cp_airplay') else [])
     for name in q.LWIP:
         yield 'lwip', lw/name, base
     for folder in ('celt','silk','silk/float','src'):
@@ -149,7 +166,7 @@ def jobs(out):
     yield 'cxx', PORT/'cxx_runtime.cpp', []
     yield 'plugin', PORT/'plugin_lifetime.c', []
     yield 'plugin', Path('src/idrive/aa_entry_plugin.cpp'), ['-fuse-cxa-atexit','-fno-omit-frame-pointer']
-    (headers/'version_info.h').write_text(time.strftime('#define NBT_COMMIT "038d7b10"\n#define NBT_COMMIT_DATE "2026-12-28"\n#define NBT_COMPILED_ON "%Y-%m-%d %H:%M UTC"\n',time.gmtime()))
+    (headers/'version_info.h').write_text(time.strftime('#define NBT_COMMIT "3e3d2b7f"\n#define NBT_COMMIT_DATE "2026-12-29"\n#define NBT_COMPILED_ON "%Y-%m-%d %H:%M UTC"\n',time.gmtime()))
     zlib_headers = Path(os.environ.get('NBT_ZLIB_HEADERS', 'local/zlib'))
     for header in ('zlib.h', 'zconf.h'):
         if (zlib_headers/header).is_file():

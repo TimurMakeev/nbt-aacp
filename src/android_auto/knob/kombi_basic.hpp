@@ -56,18 +56,18 @@ inline std::vector<uint8_t> clear() {
 }
 
 // a row; the track list's symbol rows as words: sym 1 (its top row) next, sym 2 previous
-inline std::vector<uint8_t> rowLine(uint8_t id, uint8_t flags, const kombi::Row& r) {
+inline std::vector<uint8_t> rowLine(uint8_t id, uint8_t flags, const kombi::Row& r, bool ru = false) {
     if (!r.text.empty() || (r.sym != 1 && r.sym != 2)) return line(id, flags, r.text);
     std::vector<uint8_t> v;
     head(v, id, flags);
     if (r.sym == 1) {
-        kombi::putText(v, "Next track", kMaxChars);
+        kombi::putText(v, ru ? "Следующий трек" : "Next track", kMaxChars);
         kombi::put16(v, ' ');
         kombi::put16(v, kArrowNext);
     } else {
         kombi::put16(v, kArrowPrev);
         kombi::put16(v, ' ');
-        kombi::putText(v, "Previous track", kMaxChars);
+        kombi::putText(v, ru ? "Предыдущий трек" : "Previous track", kMaxChars);
     }
     kombi::put16(v, 0);
     return v;
@@ -76,12 +76,12 @@ inline std::vector<uint8_t> rowLine(uint8_t id, uint8_t flags, const kombi::Row&
 // the list's line: its focused row (1-based; 0 the first, past the end the last), selectable when it has an action,
 // with the list's icon (Icon); no rows clear the line
 inline std::vector<uint8_t> listLine(const std::vector<kombi::Row>& rows, unsigned focus,
-                                     const std::vector<std::string>& act, uint8_t icon = kListId) {
+                                     const std::vector<std::string>& act, uint8_t icon = kListId, bool ru = false) {
     if (rows.empty()) return clear();
     const unsigned n = (unsigned)rows.size();
     const unsigned f = focus < 1 ? 1 : focus > n ? n : focus;
     const bool selectable = f - 1 < act.size() && !act[f - 1].empty();
-    return rowLine(icon, flags(n, f, selectable), rows[f - 1]);
+    return rowLine(icon, flags(n, f, selectable), rows[f - 1], ru);
 }
 
 // after a push on next / previous (skipMs its time, 0 none) the line goes back to the title: with the new one, or

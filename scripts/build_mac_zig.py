@@ -10,11 +10,14 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = '190.1'
-VERSION = f'2026.12.28.{BUILD}-038d7b10'
-NAME = 'NBT-AndroidAuto-Installer-190-038d7b10-python'
-DIGEST = 'c4172954246398389ec1cf74978247412aa22d9dee4cba2d104471fce022f1d9'
-ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/18058503540/zip'
+BUILD = '200.1'
+VERSION = f'2026.12.29.{BUILD}-3e3d2b7f'
+NAME = 'NBT-AndroidAuto-Installer-200-3e3d2b7f-python'
+DIGEST = 'f30a693925b27e21739e613d8ac4d2ab638c2e813333292a6cec86061debf674'
+ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/18123619229/zip'
+SERVICE_NAME = 'NBT-AndroidAuto-Installer-191-0d595c18-python'
+SERVICE_DIGEST = 'ad332ba05cecd899429c507715bc34cbe8373968b991d2b3466a396195fa25d8'
+SERVICE_ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/18075530492/zip'
 APP = f'NBT-AACP-{BUILD}'
 PY = sys.executable
 
@@ -52,22 +55,23 @@ def main():
         sys.exit('Missing files (see BUILD.ru.md): '+', '.join(missing))
     print('NBT AACP prerequisites OK. Link mode:', 'import indexes' if indexed else 'device libraries',flush=True)
     run(PY,'-B','scripts/check_ru.py')
-    kit = ROOT / 'build' / (NAME + '.zip')
-    if not kit.exists():
-        if args.check:
-            print('Not cached:', kit)
-            return
-        if not shutil.which('gh'):
-            sys.exit(f'Provide {kit} or install and authenticate GitHub CLI')
-        with tempfile.TemporaryFile() as wrapper:
-            run('gh', 'api', ARTIFACT, stdout=wrapper)
-            with zipfile.ZipFile(wrapper) as z:
-                data = z.read(kit.name)
-        if hashlib.sha256(data).hexdigest() != DIGEST:
-            sys.exit(f'Wrong SHA-256: {kit.name}')
-        kit.write_bytes(data)
-    if hashlib.sha256(kit.read_bytes()).hexdigest() != DIGEST:
-        sys.exit(f'Wrong SHA-256: {kit}')
+    for name, digest, artifact in [(NAME, DIGEST, ARTIFACT), (SERVICE_NAME, SERVICE_DIGEST, SERVICE_ARTIFACT)]:
+        kit = ROOT / 'build' / (name + '.zip')
+        if not kit.exists():
+            if args.check:
+                print('Not cached:', kit)
+                continue
+            if not shutil.which('gh'):
+                sys.exit(f'Provide {kit} or install and authenticate GitHub CLI')
+            with tempfile.TemporaryFile() as wrapper:
+                run('gh', 'api', artifact, stdout=wrapper)
+                with zipfile.ZipFile(wrapper) as z:
+                    data = z.read(kit.name)
+            if hashlib.sha256(data).hexdigest() != digest:
+                sys.exit(f'Wrong SHA-256: {kit.name}')
+            kit.write_bytes(data)
+        if hashlib.sha256(kit.read_bytes()).hexdigest() != digest:
+            sys.exit(f'Wrong SHA-256: {kit}')
     if args.check:
         return
     work=Path(tempfile.mkdtemp(dir=ROOT/'build',prefix='nbt-'))

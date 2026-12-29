@@ -44,6 +44,8 @@ int main() {
     check("cut at 25: last", std::vector<uint8_t>(l.end() - 4, l.end()), "00610000");
     check("accent kept, emoji out", line(0x02, 0x10, "Caf\xc3\xa9 \xe2\x9d\xa4"), "02100100ffff00004300610066" "00e90000");
     // arrow rows: words plus the arrow, the arrow not filtered
+    check("RU 1", rowLine(0x04, 0x10, kombi::symbolRow(1, 1), true), "04100100ffff000421043b043504340443044e0449043804390020044204400435043a0020203a0000");
+    check("RU 2", rowLine(0x04, 0x10, kombi::symbolRow(2, 1), true), "04100100ffff0020390020041f044004350434044b043404430449043804390020044204400435043a0000");
     check("next", rowLine(0x02, 0x12, kombi::symbolRow(1, 2)),
           "02120100ffff00" "004e00650078007400200074007200610063006b0020203a" "0000");
     check("prev", rowLine(0x02, 0x11, kombi::symbolRow(2, 1)),

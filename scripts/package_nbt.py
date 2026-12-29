@@ -1,5 +1,5 @@
 from pathlib import Path as P
-from build_mac_zig import VERSION
+from build_mac_zig import VERSION, SERVICE_NAME, SERVICE_DIGEST
 import hashlib,json,shutil,sys,xml.etree.ElementTree as ET, zipfile,io
 stock=P(sys.argv[1])/'payload'
 work=P(sys.argv[3])
@@ -8,7 +8,7 @@ out=kit/'payload'
 sha=lambda b:hashlib.sha256(b).hexdigest()
 manifest=json.loads((stock/'manifest.json').read_text())
 # Actions test builds omit the run number in the stock manifest.
-assert manifest['version']=='2026.12.28-038d7b10+CLEAN'
+assert manifest['version']=='2026.12.29-3e3d2b7f+CLEAN'
 manifest['version']=VERSION
 out.mkdir(parents=True,exist_ok=True)
 for name in ['nbt_aa_installer.py','test_installer_guard.py']:shutil.copyfile(P('installer')/name,kit/name)
@@ -42,13 +42,25 @@ if camera_cluster:
     assert b'/fs/ram3/nbt-aa-camera' in (programs/binary).read_bytes()
 for binary in ['nbt_knob','nbt_carplay','nbt_decoder','nbt_remote','libNbtAndroidAutoMain.so']:
  assert b'carplay.mapgestures' in (programs/binary).read_bytes(), binary
+# Build 191 carries the FC fallback for NBT 2012. Its service sources match this tree.
+service_kit=P('build')/(SERVICE_NAME+'.zip')
+assert sha(service_kit.read_bytes())==SERVICE_DIGEST
+with zipfile.ZipFile(service_kit) as z:
+ service=z.read(SERVICE_NAME+'/payload/slot/native_service')
+assert sha(service)=='cf2a9948f701289d64df737f6abc12c60f5e9885a7e600313de68cbe3903d38d'
+# Ensure both the UI and AirPlay negotiation were built with the optional codec.
+for binary in ('nbt_carplay', 'nbt_remote', 'libNbtAndroidAutoMain.so'):
+ assert b'carplay.alac' in (programs/binary).read_bytes(), binary
+carplay=(programs/'nbt_carplay').read_bytes()
+assert b'Apple Lossless' in carplay and b'nbt-cp-queue' in carplay
 changed=[]
 for e in manifest['files']:
  name=e['source']
  orig=(stock/name).read_bytes()
  assert sha(orig)==e['sha256'] and len(orig)==e['size']
  data=orig
- if (camera_cluster and name=='slot/nbt_cluster') or name in ('slot/nbt_decoder','slot/nbt_carplay','slot/libNbtAndroidAutoMain.so','slot/nbt_knob','slot/oneplus_native'):
+ if name=='slot/native_service':data=service
+ elif (camera_cluster and name=='slot/nbt_cluster') or name in ('slot/nbt_decoder','slot/nbt_carplay','slot/libNbtAndroidAutoMain.so','slot/nbt_knob','slot/oneplus_native'):
     data=(programs/P(name).name).read_bytes()
  elif name=='slot/nbt_notice.font':
     data=P('src/android_auto/decoder/nbt_notice.font').read_bytes()
@@ -75,6 +87,8 @@ for e in manifest['files']:
                 for page in root.iter('hmiState')}
     expected,actual=settings_pages(a),settings_pages(b)
     actual.pop('9071')
+    assert actual['67'].pop(actual['67'].index(('list','4060','4062','4061'))+1)==('checkbox','3930','3931','3932')
+    assert b.find(".//raAction[@id='3931']") is not None and b.find(".//raBoolModel[@id='3932']") is not None
     actual['68'].remove(('checkbox','3920','3921','3922'))
     pad=actual['68'].index(('checkbox','908','909','910'))
     assert actual['68'].pop(pad+1)==('checkbox','911','912','913')
@@ -83,7 +97,7 @@ for e in manifest['files']:
     assert b.find(".//hmiState[@id='40']").get('parentId')=='9071'
     assert b.find(".//hmiState[@id='68']/components/checkbox[@id='3920']").get('action')=='3921'
     assert b.find(".//terminalUI[@id='13']").get('parentId')=='9071'
-    assert {e.get('action') for e in b.iter('checkbox')}=={e.get('action') for e in a.iter('checkbox')}|{'3921','912'}
+    assert {e.get('action') for e in b.iter('checkbox')}=={e.get('action') for e in a.iter('checkbox')}|{'3921','912','3931'}
  elif name=='slot/NbtAndroidAuto_ALL_Images.zip':
     data=(work/'res'/P(name).name).read_bytes()
     with zipfile.ZipFile(io.BytesIO(data)) as images:
@@ -97,6 +111,7 @@ for e in manifest['files']:
     for k in a:
         if k!='ru.txt':assert a[k].items()<=b[k].items(),k
     assert b['ru.txt'].keys()==b['en-US.txt'].keys()
+    assert b['ru.txt']['7930']=='ALAC по Wi-Fi (CarPlay, бета)'
     assert b['ru.txt']['12911']=='Жесты карты на тачпаде (CarPlay, бета)'
     assert b['ru.txt']['8142']=='Настройки CarPlay / Android Auto'
     print('Russian TextDB:',len(b['ru.txt'])-1)
@@ -105,7 +120,7 @@ for e in manifest['files']:
  e.update(size=len(data),sha256=sha(data))
  (out/name).parent.mkdir(parents=True,exist_ok=True)
  (out/name).write_bytes(data)
-expected_changes = {'slot/'+n for n in ('nbt_decoder','nbt_carplay','libNbtAndroidAutoMain.so','nbt_knob',
+expected_changes = {'slot/'+n for n in ('native_service','nbt_decoder','nbt_carplay','libNbtAndroidAutoMain.so','nbt_knob',
     'oneplus_native','nbt_notice.font','nbt_remote','NbtAndroidAuto.xml','NbtAndroidAuto_ALL_Images.zip','NbtAndroidAuto_ALL_Texts.zip')}
 if camera_cluster:expected_changes.add('slot/nbt_cluster')
 assert set(changed)==expected_changes, changed

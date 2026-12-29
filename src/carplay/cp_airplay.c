@@ -532,6 +532,7 @@ static void format(struct bp* list, int type, const char* audio_type, unsigned l
 #define F_W_NAVIGATION 0x40000000ULL
 #define F_W_PHONE 0x70000000ULL
 #define F_W_MIC 0x10000000ULL
+#define F_W_MEDIA_AAC 0xc00000ULL
 #define F_W_MEDIA_ALAC 0x140000ULL   /* ALAC 16 bit stereo 44.1 / 48 kHz (bits 18, 20): lossless, a try (discussion 361) */
 
 /* "Prefer rounded corners" (Advanced, carplay.rounded; user 2026-12-03): unticked (the default) square corners, ticked
@@ -875,8 +876,15 @@ static struct bp* info_plist(const struct session* s)
         format(list, 100, "telephony", phone, phone_mic);
         format(list, 100, "speechRecognition", assistant, mic);
         format(list, 101, "default", navigation, 0);
-        if (w)
-            format(list, 102, "media", F_W_MEDIA_ALAC, 0);
+        if (w) {
+            /* Some iPhones never start stream 102 with ALAC alone. Keep AAC available. */
+            unsigned long long media = F_W_MEDIA_AAC;
+#ifdef CP_ALT
+            if (access(OEM_DIR "carplay.alac", F_OK) == 0)
+                media |= F_W_MEDIA_ALAC;
+#endif
+            format(list, 102, "media", media, 0);
+        }
     }
     list = bp_set(d, "extendedFeatures", bp_array());
     bp_add(list, bp_str("vocoderInfo"));
