@@ -2281,21 +2281,34 @@ int main(int argc, char** argv) {
             // stayed orange and one set after it came out white (owner 2026-12-21, Sport): everything drawn again,
             // with fresh setters, as BMW's own head unit recreates its views then
             static long long next = 0;
-            static std::string last;
+            static std::string last, lastPark;
+            static long long again = 0;   // a 6WA's second time
             if (t >= next) {
                 next = t + 1000;
-                std::string now;
-                static const char* const kFiles[] = {"/fs/ram3/nbt-aa-headlights", "/fs/ram3/nbt-aa-drivemode"};
-                for (int i = 0; i < 2; ++i) {
+                std::string now, park;   // the parking lights alone: only a 6WA is drawn again for them
+                static const char* const kFiles[] = {"/fs/ram3/nbt-aa-headlights", "/fs/ram3/nbt-aa-drivemode", "/fs/ram3/nbt-aa-parkinglights"};
+                for (int i = 0; i < 3; ++i) {
                     char b[160] = "";
                     if (FILE* fp = fopen(kFiles[i], "r")) { size_t k = fread(b, 1, sizeof(b) - 1, fp); b[k] = 0; fclose(fp); }
-                    now += b; now += '|';
+                    std::string& to = i == 2 ? park : now;
+                    to += b; to += '|';
                 }
-                if (!last.empty() && now != last && shown && !g_6wa) {
+                const bool turned = !last.empty() && (now != last || (g_6wa && park != lastPark));
+                if (turned && shown && !g_6wa) {
                     printf("%9.3f [cluster] day / night or drive mode changed: everything drawn again\n", t / 1000.0);
                     shown = false;
                 }
+                // a 6WA re-colours its texts, but not our picture: arrow, sign and lanes kept the old colours until the next
+                // step (BainHAMMER's F34, discussion 69; an F31, 2026-12-28). The picture alone again, into the hidden
+                // buffer with fresh setters, so nothing goes dark; once more 3 s later, should the cluster turn after us
+                if (g_6wa && shown && (turned || (again && t >= again))) {
+                    printf("%9.3f [cluster] day / night or drive mode changed: the 6WA's picture drawn again\n", t / 1000.0);
+                    memset(g_gvSet, 0, sizeof(g_gvSet));
+                    drawn = -1000; lastBar = -1;
+                    again = turned ? t + 3000 : 0;
+                }
                 last = now;
+                lastPark = park;
                 // a 6WB in a car coded for a 6WA (a retrofit, discussions 156 and 301): from here on as with cluster-6wa. A
                 // head-up display that answers (asked for 10 s) with a size of its own shows our guidance already: left as it
                 // is, and so is one set in hud.on (never asked for: g_hudFound)

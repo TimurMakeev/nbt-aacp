@@ -134,7 +134,7 @@ void drop(const std::string& path) { unlink(real(path.c_str()).c_str()); g_mtime
 const char* const kPkg = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
 const char* const kNavFile = "/fs/ram3/nbt-aa-native/nav.state";
 const char* const kSpeedFile = "/fs/ram3/nbt-aa-speedlimit";
-struct Step { long at; std::string label, nav, speed, speedWord; bool keepNav, foreign, lights, stale; };
+struct Step { long at; std::string label, nav, speed, speedWord; bool keepNav, foreign, lights, stale, parking; };
 std::vector<Step> g_script;
 size_t g_next = 0;
 long g_end = 0;
@@ -153,6 +153,7 @@ void runScript() {
         if (s.speed == "-") drop(kSpeedFile);
         else if (!s.speed.empty()) put(kSpeedFile, s.speed);
         if (s.lights) put("/fs/ram3/nbt-aa-headlights", "on\n");
+        if (s.parking) put("/fs/ram3/nbt-aa-parkinglights", "{\"parking\":1}\n");
         if (s.stale) g_mtime[kNavFile] = -1;   // an hour old from here on
         if (s.foreign && g_foreign) g_foreign();
     }
@@ -173,7 +174,7 @@ std::string nav(int type, long long dist, const char* extra = "", int unit = 1, 
 }
 void step(long len, const std::string& label, const std::string& navText, const char* speed = "", const char* word = "") {
     Step s; s.at = g_end; s.label = label; s.nav = navText; s.speed = speed; s.speedWord = word;
-    s.keepNav = s.foreign = s.lights = s.stale = false;
+    s.keepNav = s.foreign = s.lights = s.stale = s.parking = false;
     g_script.push_back(s);
     g_end += len;
 }
@@ -236,7 +237,9 @@ void buildScript(bool brief) {
     step(8, "on the right, reached", nav(42, 10));
     step(8, "next manoeuvre", nav(7, 400));
     // day / night, no guidance, a stale file, the iDrive navigation drawing
-    { step(8, "lights on", nav(7, 390)); g_script.back().keepNav = true; g_script.back().lights = true; }
+    { step(48, "lights on", nav(7, 390)); g_script.back().keepNav = true; g_script.back().lights = true; }
+    { step(48, "parking lights on", nav(7, 390)); g_script.back().keepNav = true; g_script.back().parking = true; }
+    { step(48, "no light changed", nav(7, 390)); g_script.back().keepNav = true; }
     step(12, "guidance ended (status 0)", "status=0\ntype=0\n");
     step(8, "guidance again", nav(34, 150, "angle=90\nhas_angle=1\nexitno=1\n"));
     { step(170, "nav.state no longer written", nav(8, 100)); g_script.back().stale = true; }
@@ -613,6 +616,31 @@ static Full full6wa(const std::string& path) {
     return r;
 }
 
+// did this setup end as a 6WA (its last picture swapped by 20E near the end)
+static bool went6wa(const std::string& path) { const std::string o = pairs(path).order; return !o.empty() && o[o.size() - 1] != 'B'; }
+
+// a step in which only the lights change: the new pictures of a 6WA (20E), the colours set for them, and how often the
+// guidance area was switched off; sent: messages of any kind but the regular C01 and C04
+struct Turned { int pictures, colours, off, sent; };
+static Turned turned(const std::string& path, const char* step) {
+    Turned r; r.pictures = r.colours = r.off = r.sent = 0;
+    FILE* f = fopen(path.c_str(), "r");
+    if (!f) return r;
+    char* line = 0; size_t cap = 0; bool in = false;
+    while (getline(&line, &cap, f) > 0) {
+        if (line[0] == '#') { in = !strncmp(line + 2, step, strlen(step)) && line[2 + strlen(step)] == '\n'; continue; }
+        if (!in) continue;
+        r.sent += strncmp(line, "C01 ", 4) && strncmp(line, "C04 ", 4);
+        // a 6WA-full swaps its lane row's own pair too: not counted
+        r.pictures += !strncmp(line, "20E ", 4) && !strstr(line, "82/00: 00 0A 00 0B") && !strstr(line, "82/00: 00 0B 00 0A");
+        r.colours += !strncmp(line, "21B ", 4);
+        r.off += !strncmp(line, "204 ", 4) && strstr(line, "82/00: 00 01 00");
+    }
+    free(line);
+    fclose(f);
+    return r;
+}
+
 int main(int argc, char** argv) {
     if (argc == 4 || argc == 5) {
         for (size_t i = 0; i < host::kSetupCount; ++i)
@@ -651,6 +679,20 @@ int main(int argc, char** argv) {
                 check(n + ": no bar at first, one near the turn", !r.firstBar && r.barOff > 0 && r.barOn > 0);
                 check(n + ": filled shapes only, no lines", r.fills > 0 && !r.lines);
                 if (r.ownPair || r.lines || r.firstBar) printf("     %d pictures, own pair %d, bar off %d on %d, lines %d, fills %d\n", r.pictures, r.ownPair, r.barOff, r.barOn, r.lines, r.fills);
+            }
+            {   // the lights change under a standing manoeuvre: a 6WA draws its picture twice, without a gap
+                const std::string n = std::string(host::kSetups[i].name) + (with ? " (with BMW's shapes)" : "");
+                const Turned on = turned(out, "lights on"), park = turned(out, "parking lights on"), none = turned(out, "no light changed");
+                if (went6wa(out)) {
+                    check(n + ": lights on: the picture twice, never off", on.pictures == 2 && !on.off);
+                    check(n + ": parking lights on: the picture twice, never off", park.pictures == 2 && !park.off);
+                    if (with) check(n + ": ... with its colours set again", on.colours >= 2 && park.colours >= 2);
+                    if (on.pictures != 2 || park.pictures != 2) printf("     %s: %d and %d pictures\n", n.c_str(), on.pictures, park.pictures);
+                } else {
+                    check(n + ": lights on: drawn again", on.sent > 0);
+                    check(n + ": parking lights on: a 6WB is sent nothing", !park.sent);
+                }
+                check(n + ": no light changed: no picture", !none.pictures && !none.colours);
             }
             if (!with) { found[host::kSetups[i].name] = area15(out); went[host::kSetups[i].name] = pairs(out); }
             unlink(out);
