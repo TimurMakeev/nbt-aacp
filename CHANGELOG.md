@@ -128,6 +128,9 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 - **A traffic announcement pauses the phone's music.** The radio takes the speakers for it (TP), and the phone went on playing
   unheard, so you lost that part of the song. It plays on from the same place afterwards, unless you had paused it yourself (found by
   OrpheeGT, #348): host.
+- **CarPlay: the music no longer gets quieter when you open the iPhone's Phone app.** The app opens a sound stream right away,
+  and we turned the music down for as long as it was open. Now it only goes down when there is something to hear in it
+  (found by jacksonattwood, discussion 425; logisk): host.
 - **Unticking an iPhone in Settings > Connections > Wireless ends its CarPlay.** Only its Bluetooth link went, the CarPlay on Wi-Fi
   went on till the end of the drive (allexxm2003-crypto, #249): car (X6).
 - **The picture no longer freezes for good when the phone drops off the cable and comes back.** In a car without a Wi-Fi stick

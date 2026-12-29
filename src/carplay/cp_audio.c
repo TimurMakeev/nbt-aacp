@@ -157,10 +157,14 @@ static int q_take(struct queue* q, int* l, int* r)
     return 1;
 }
 
-static int q_take_prompts(int* l, int* r)   /* the navigation's and Siri's, added (*l, *r: 0 before) */
+#define PROMPT_QUIET 32   /* about -60 dB: at and below it a prompt sample is silence */
+
+/* the navigation's and Siri's, added (*l, *r: 0 before); *heard: a prompt that is not silent, or anything of Siri's */
+static int q_take_prompts(int* l, int* r, int* heard)
 {
     int vl = 0, vr = 0;
     const int p = q_take(&g_q[Q_PROMPT], l, r), v = q_take(&g_q[Q_VOICE], &vl, &vr);
+    *heard = v || *l > PROMPT_QUIET || *l < -PROMPT_QUIET || *r > PROMPT_QUIET || *r < -PROMPT_QUIET;
     *l += vl;
     *r += vr;
     return p || v;
@@ -199,6 +203,7 @@ struct stream {
     unsigned first_sample;
     long long origin_ms;
     unsigned long long packets, bad;
+    int peak;   /* the loudest sample of the stream (logged when a prompt stream closes) */
     FILE* wav;
     unsigned wav_bytes;
 };
@@ -624,6 +629,8 @@ static void process_audio_packet(struct stream* s, short* dec, unsigned char* pc
     for (i = 0; i < frames; ++i) {
         const short* f = s->dec ? dec + i * s->channels : (const short*)(pcm + i * 2 * s->channels);
         int l = f[0], r = s->channels > 1 ? f[1] : f[0];
+        if (abs(l) > s->peak)
+            s->peak = abs(l);
         if (s->blend) {
             l += (s->cover_l - l) * s->blend / BLEND_N;
             r += (s->cover_r - r) * s->blend / BLEND_N;
@@ -990,7 +997,10 @@ void audio_stream_close(int type)
         }
         decoder_close(s->dec);
         s->dec = 0;
-        say("audio %d (%s): closed after %llu packets", s->type, s->audio_type, s->packets);
+        if (s->queue == Q_PROMPT)
+            say("audio %d (%s): closed after %llu packets, loudest sample %d", s->type, s->audio_type, s->packets, s->peak);
+        else
+            say("audio %d (%s): closed after %llu packets", s->type, s->audio_type, s->packets);
         tel_stream(s->audio_type, 0);
         if (!strcmp(s->audio_type, "telephony") && g_calls > 0)
             --g_calls;
@@ -1060,6 +1070,7 @@ static int g_running, g_prompt_on;
 static volatile int g_audio_stop;
 static int g_elsewhere, g_ready;   /* prompts to the prompt output / b8 is built; under g_m */
 static double g_duck = 1.0;
+static unsigned g_duck_hold;   /* frames the music stays down after the last sound in a prompt */
 
 static int out_open_with(struct out* o, unsigned buffers, unsigned stereo_rate)
 {
@@ -1374,7 +1385,7 @@ static unsigned mix_copy(short* o, unsigned frames, int gain)
     struct queue* const q = &g_q[Q_MEDIA];
     const struct gain_lim* const lim = &g_main_lim;
     unsigned n = q->cap - q->rd;
-    if (q->waiting || !q->count || g_calls || g_media_cut || g_m_fade != 1.0 || g_duck != 1.0 || gain != 4096 ||
+    if (q->waiting || !q->count || g_calls || g_media_cut || g_m_fade != 1.0 || g_duck != 1.0 || g_duck_hold || gain != 4096 ||
         lim->gain_smooth != 1.0 || lim->warm || lim->env_l != 0.0 || lim->env_h != 0.0 ||
         !(g_elsewhere || (q_idle(&g_q[Q_PROMPT]) && q_idle(&g_q[Q_VOICE]))))
         return 0;
@@ -1395,12 +1406,19 @@ static void mix_main(short* o, unsigned frames)
     const int gain = g_gain_q12;
     pthread_mutex_lock(&g_m);
     for (i = mix_copy(o, frames, gain); i < frames; ++i) {
-        int ml = 0, mr = 0, pl = 0, pr = 0, l, r;
+        int ml = 0, mr = 0, pl = 0, pr = 0, heard = 0, down, l, r;
         const int m = q_take(&g_q[Q_MEDIA], &ml, &mr);
-        const int p = !g_elsewhere && q_take_prompts(&pl, &pr);
-        if (p && g_duck > 0.25)
+        const int p = !g_elsewhere && q_take_prompts(&pl, &pr, &heard);
+        /* Only for a prompt with sound in it: the iPhone's Phone app opens the prompt stream while it is on the screen,
+         * and the music went down to a quarter for as long (discussion 425). 1 s covers the pauses between words. */
+        if (heard)
+            g_duck_hold = (unsigned)RATE;
+        else if (g_duck_hold)
+            --g_duck_hold;
+        down = p && g_duck_hold;
+        if (down && g_duck > 0.25)
             g_duck -= 1.0 / 2400;
-        else if (!p && g_duck < 1.0) {
+        else if (!down && g_duck < 1.0) {
             g_duck += 1.0 / 24000;
             if (g_duck > 1.0)
                 g_duck = 1.0;   /* exactly 1, whatever the rounding of the steps (6e-13 above on a PC) */
@@ -1452,9 +1470,9 @@ static void mix_prompt(short* o, unsigned frames)
     const int gain = g_gain_q12;
     pthread_mutex_lock(&g_m);
     for (i = 0; i < frames; ++i) {
-        int l = 0, r = 0;
+        int l = 0, r = 0, heard;
         if (g_elsewhere && g_ready)
-            q_take_prompts(&l, &r);
+            q_take_prompts(&l, &r, &heard);
         lim_process(&g_prompt_lim, &l, &r, gain);
         clamp(&l);
         clamp(&r);
