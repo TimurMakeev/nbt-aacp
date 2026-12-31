@@ -265,6 +265,12 @@ for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke')):
     for i in range(17):
         db = -24 + 3 * i
         texts[GAIN_FIRST + i] = '%s: %s dB' % (prefix, '0' if db == 0 else '%+d' % db)
+# "Music volume during navigation" (Navigation): the gauge's text by its value, 0 .. 100 % in 5 % steps
+# (aa_entry_plugin.cpp kDuck: DUCK_FIRST + step; 320 .. 340, 325 = 25 %)
+DUCK_FIRST = 320
+for texts, prefix in ((ENGLISH, 'Music in navigation'), (GERMAN, 'Musik bei Ansage'), (RUSSIAN, 'Музыка при подсказке')):
+    for i in range(21):
+        texts[DUCK_FIRST + i] = '%s: %d%%' % (prefix, 5 * i)
 GERMAN[8136], ENGLISH[8136], RUSSIAN[8136] = 'Warte auf Verbindung', 'Waiting for connection', 'Ожидание подключения'
 GERMAN[8137], ENGLISH[8137], RUSSIAN[8137] = 'iPhone nicht verbunden', 'iPhone disconnected', 'iPhone не подключён'
 GERMAN[8142], ENGLISH[8142], RUSSIAN[8142] = 'CarPlay / Android Auto Einstellungen', 'CarPlay / Android Auto settings', 'Настройки CarPlay / Android Auto'

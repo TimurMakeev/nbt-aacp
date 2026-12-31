@@ -100,7 +100,10 @@ bool g_plain6wa = false;  // a 6WA with the plain layout (k6wa): BMW's pictures 
 bool g_wide6wa = false;   // ... drawn into that area (else into 0x05 / 0x06: scaled for the HUD, unscaled with cdetect::besideHud)
 bool g_small6wa = false;  // ... a 6WB forced to 6WA (cdetect::has17): BMW draws into 0x05 / 0x06 there, unscaled
 const unsigned kHudSubs[] = { 0x09, 0x0A, 0x0B, 0x0F, 0x11, 0x13, 0x14 };
-bool g_6wa = false, g_fastTx = false;
+bool g_6wa = false;
+volatile bool g_fastTx = false;       // the cluster's commands on transmission type 0 (sendTo) ...
+volatile bool g_slowOnly = false;     // ... but not to one that refuses them there (cdetect::notNow, noStateWord)
+volatile long long g_notNowAt = 0;    // its last "not now" to a command of ours on type 0
 // hud-6wa-05 (below): the 6WA's picture, made for the wide area, is scaled by g_hudScale about k6waCx / k6waCy (the
 // middle of BMW's arrow there, x 60..115) onto the HUD's centre g_hudCx / g_hudCy; the file's line S,CX,CY sets them.
 // With 0.63, 60, 51 BMW's far arrow comes to x 44..78: BMW's own HUD arrow lay at x 43..75 (F34 trace, below)
@@ -286,13 +289,14 @@ void onInfo(uint32_t id, const uint8_t* p, uint32_t len, void*) {   // not the c
 }
 
 // ---- own commands vs. the iDrive navigation's ----------------------------------------------------------------------
-struct Pending { uint16_t fkt; uint8_t inst0, inst1; long long t; bool used; };
-const unsigned kPend = 256;                          // 128 before the HUD mirror (every command can be sent twice now)
+struct Pending { uint16_t fkt; uint8_t inst0, inst1; long long t; bool used, slow; };   // slow: sent on type 4
+const unsigned kPend = 1024;                         // on type 4 the answers of one of the clusters came 7 s late (383)
 Pending g_pend[kPend];
 unsigned g_pendNext = 0;
 pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 volatile long long g_bmwUntil = 0;
 volatile unsigned g_bmwResults = 0;
+volatile unsigned g_bmwTexts = 0;                    // BMW's navigation wrote into a plain 6WA's texts (cdetect::plainText)
 
 bool g_probe = false;                                // --bmp: log every HUDTerminal answer
 void put16(std::vector<uint8_t>& b, int v) { b.push_back((uint8_t)((v >> 8) & 0xff)); b.push_back((uint8_t)(v & 0xff)); }
@@ -308,18 +312,16 @@ void put16(std::vector<uint8_t>& b, int v) { b.push_back((uint8_t)((v >> 8) & 0x
 // Answers of the HUD terminal count as our own (one Pending entry per copy); its errors are logged.
 // Car 2026-11-29 (superfun2k26's F11): confirmed, the HUD shows the guidance with the cluster's instance numbers.
 // Fourth word of hud.on = where the guidance goes (2026-11-29, user: not three times - NBT, cluster and HUD):
-//   both  cluster and HUD (as before)
+//   auto  as BMW's navigation (the default, discussions 49, 223, 467): on the HUD while it is on, the cluster stays free;
+//         in the cluster when it is off (its state word C01, see g_hudPower). In both until that word is known
+//   both  cluster and HUD, whatever the HUD's state
 //   hud   HUD only, the cluster stays free
-//   auto  the HUD's own state word (C01 bit 0x4000, see g_hudPower): HUD switched on -> HUD only, switched off by its
-//         button -> cluster. Until that word is known: HUD once the terminal has answered, the cluster only when it is
-//         really gone (see kHudLostMs; until 2026-12-06 it followed the answers' timing and switched every few
-//         seconds). Default without the word: both.
 const char* const kHudFlag = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/hud.on";
 uint16_t g_hudDev = 0;                               // 0 = mirror off
 uint8_t g_hudInst = 2;
 bool g_hudBitmaps = false;
 enum { kModeBoth, kModeHud, kModeAuto };
-int g_hudMode = kModeBoth;
+int g_hudMode = kModeAuto;
 bool g_outCluster = true, g_outHud = true;           // where send() goes right now (main thread)
 volatile long long g_hudLastAck = 0, g_hudLastSend = 0;
 volatile long long g_hudWaitSince = 0;              // first command to the HUD after its last answer (0 = none waiting)
@@ -357,7 +359,7 @@ void hudConfig() {
     FILE* f = fopen(kHudFlag, "r");
     if (!f) return;
     unsigned dev = g_kombi, inst = 2; int bmp = 0, dx = 0, dy = 0;
-    char line[120] = "", mode[16] = "both", scale[16] = "auto";
+    char line[120] = "", mode[16] = "auto", scale[16] = "auto";
     if (fgets(line, sizeof(line), f)) sscanf(line, "%x %x %d %15s %15s %d %d", &dev, &inst, &bmp, mode, scale, &dx, &dy);
     g_hudPct = atoi(scale) >= 20 && atoi(scale) <= 200 ? atoi(scale) : -1;
     g_hudDx = dx; g_hudDy = dy;
@@ -365,27 +367,17 @@ void hudConfig() {
     fclose(f);
     if (!dev || dev > 0xFFFF || inst > 0xFF || inst == 0) { printf("[hud] hud.on ignored: bad line '%s'\n", line); return; }
     g_hudDev = (uint16_t)dev; g_hudInst = (uint8_t)inst; g_hudBitmaps = bmp != 0;
-    g_hudMode = !strcmp(mode, "hud") ? kModeHud : !strcmp(mode, "auto") ? kModeAuto : kModeBoth;
+    g_hudMode = !strcmp(mode, "hud") ? kModeHud : !strcmp(mode, "both") ? kModeBoth : kModeAuto;
     printf("[hud] mirror ON: commands to 82/%02X at 0x%04X, bitmaps %s, mode %s\n", g_hudInst, g_hudDev,
            g_hudBitmaps ? "on" : "off", g_hudMode == kModeHud ? "hud (cluster free)" : g_hudMode == kModeAuto ?
-           "auto (HUD while it answers, else cluster)" : "both");
+           "auto (the HUD while it is on, else the cluster)" : "both");
     if (g_hudPct > 0) printf("[hud] arrows on the HUD: %d %%, moved %d/%d (hud.on)\n", g_hudPct, g_hudDx, g_hudDy);
     else printf("[hud] arrows on the HUD: automatic (lower 72 %% of the HUD's plane, 176 x 116 until it answers)\n");
 }
-// car 2026-11-30: the HUD terminal answers only about every 1.2 s at the most (114-134 answers a minute for ~3 probes a
-// second); with 1 s the guidance jumped between cluster and HUD every ~2 s (flicker in the cluster).
-// car 2026-12-01 (HUD auto, 553 answers a minute): the answers come in bursts with gaps of 2.6-2.8 s, so 2.5 s of
-// silence still switched every few seconds (118 switches in one log): the cluster flickered and every switch drew the
-// HUD's arrows again (parts of them vanished). The timing of the answers says nothing about the HUD being on.
-// Auto mode since 2026-12-06 (user: "Sofort-Lösung" until a real HUD state is found):
-//   - the HUD counts once it has answered (the size queries at the start): from then on the cluster stays free;
-//   - lost only when commands to it stay unanswered for kHudLostMs (20 s, far beyond the bursts' gaps) or kHudErrLost
-//     errors come in a row; then the cluster takes over;
-//   - back to the HUD after kHudRegainMs (15 s) of answers without a wait longer than kHudGoodWaitMs;
-//   - no query every 0.3 s any more (it loaded the slow HUD terminal): one ImageGetSize when nothing went to the HUD
-//     for kHudIdleProbeMs (5 s), so the state stays known without guidance as well.
-const long long kHudProbeMs = 300, kHudIdleProbeMs = 5000, kHudLostMs = 20000, kHudRegainMs = 15000,
-                kHudGoodWaitMs = 6000;
+// The timing of the HUD terminal's answers says nothing about the HUD being on: they come in bursts with gaps of up to 2.8 s, and
+// going by them switched every few seconds (cars 2026-11-30 and 2026-12-01). The state word decides; a HUD that is on but leaves
+// commands unanswered for kHudLostMs, or refuses kHudErrLost in a row, counts as off
+const long long kHudProbeMs = 300, kHudLostMs = 20000;
 const unsigned kHudErrLost = 3;
 // the HUD's area sizes (2026-11-30, the HUD picture was cut compared with the cluster): the first probes ask each area
 // once (ImageGetSize), every answer is logged once; afterwards only the guidance area 0x17
@@ -393,45 +385,25 @@ const unsigned kHudSizeAreas[] = {0x17, 0x18, 0x19, 0x1D, 0x1F, 0x21, 0x23, 0x35
 const unsigned kHudSizeCount = sizeof(kHudSizeAreas) / sizeof(kHudSizeAreas[0]);
 unsigned g_hudSizeIdx = 0;
 // auto mode: whether the guidance goes to the HUD only (main thread)
-bool g_hudOk = false, g_hudLostOnce = false;
-long long g_hudGoodSince = 0;
+bool g_hudOk = false;
 // The HUD switched on by its button (2026-12-06, car 18:14, found with the [sniff] of build d): function C01 of the HUD
 // terminal 82/02 and of the cluster terminal 82/00 carries a status word, 0x5C79 with the HUD on and 0x1C79 with it off
 // (twice each with the button; 82/00 0.5-3 s before 82/02). The KOMBI notifies the NBT's navigation (0x2027) of it; the
 // tap sees those notifications, and a Get of 82/02 C01 (transmission type 0) asks for it. Bit 0x4000 = HUD on.
-// -1 = not known yet (then auto falls back to the answers below).
+// 0x0004 with it: the guidance is in the cluster all the same (6WAs, cdetect::onHud). -1 = not known yet
 volatile int g_hudPower = -1;
 void hudCheck(long long t) {
     pthread_mutex_lock(&g_mx);                       // 64-bit times, written by the MOST thread as well
     const long long since = g_hudWaitSince;
     pthread_mutex_unlock(&g_mx);
-    const long long wait = since ? t - since : 0;
     const int power = g_hudPower;
-    if (power >= 0) {
-        // the HUD's own state decides; the answers only guard against a terminal that takes no commands
-        const bool broken = wait > kHudLostMs || g_hudErrStreak >= kHudErrLost;
-        const bool want = power == 1 && !broken;
-        if (want != g_hudOk) {
-            g_hudOk = want;
-            printf("[hud] guidance to the %s (HUD switched %s%s)\n", want ? "HUD" : "cluster", power ? "on" : "off",
-                   power && broken ? ", but it takes no commands" : "");
-        }
-        return;
-    }
-    if (g_hudOk) {
-        const bool silent = wait > kHudLostMs, errors = g_hudErrStreak >= kHudErrLost;
-        if (silent || errors) {
-            g_hudOk = false; g_hudLostOnce = true; g_hudGoodSince = 0;
-            printf("[hud] HUD lost: %s\n", silent ? "commands unanswered for 20 s" : "errors in a row");
-        }
-        return;
-    }
-    if (g_hudLastAck && g_hudErrStreak < kHudErrLost && wait < kHudGoodWaitMs) {
-        if (!g_hudGoodSince) g_hudGoodSince = t;
-    } else g_hudGoodSince = 0;
-    if (g_hudGoodSince && (!g_hudLostOnce || t - g_hudGoodSince >= kHudRegainMs)) {
-        g_hudOk = true;
-        printf("[hud] HUD %s\n", g_hudLostOnce ? "back (answers for 15 s)" : "found (it answers)");
+    if (power < 0) return;
+    const bool broken = (since && t - since > kHudLostMs) || g_hudErrStreak >= kHudErrLost;
+    const bool want = power == 1 && !broken;
+    if (want != g_hudOk) {
+        g_hudOk = want;
+        printf("[hud] guidance to the %s (HUD switched %s%s)\n", want ? "HUD" : "cluster", power ? "on" : "off",
+               power && broken ? ", but it takes no commands" : "");
     }
 }
 // a Get to the HUD terminal on transmission type 0 (car 2026-12-06: on type 4 no answer at all)
@@ -477,15 +449,16 @@ void guidanceOver() {
 void sendTo(uint16_t dst, uint8_t inst, uint16_t fkt, const std::vector<uint8_t>& data, uint32_t tx, bool track) {
     const bool hud = dst == g_hudDev && inst == g_hudInst;
     nbt::most::Msg m;
-    m.txType = (hud || g_fastTx) && tx == 4 ? 0 : tx; m.varTag = 1; m.varVal = 0;   // HUDTerminal: tx 0 for low lag
-    // the HUD takes a line colour (218) only as a Start, as BMW's navigation sends it: as a StartResultAck it answers
-    // error 04 and keeps its own line colour (white), every time (car logs 2026-12-18; KOMBI 16E6 0x802F09D4)
-    m.dst = dst; m.src = 0; m.fblock = kFb; m.inst = inst; m.fkt = fkt; m.opType = hud && fkt == 0x218 ? 0 : 6; m.hdrTag = 0xFFFFu;
-    m.data = data;
+    m.txType = (hud || (g_fastTx && !g_slowOnly)) && tx == 4 ? 0 : tx; m.varTag = 1; m.varVal = 0;   // HUDTerminal: tx 0 for low lag
+    // a 6WB's cluster and HUD take a line colour (218) only as a Start, as BMW's navigation sends it: as a StartResultAck
+    // they answer error 04 and keep the last one or white (car logs 2026-12-18 and 2026-12-22; KOMBI 16E6 0x802F09D4)
+    m.dst = dst; m.src = 0; m.fblock = kFb; m.inst = inst; m.fkt = fkt; m.opType = fkt == 0x218 ? 0 : 6; m.hdrTag = 0xFFFFu;
+    // the clusters that want type 4 get their texts in UTF-16 (336: boxes for letters)
+    m.data = !hud && g_slowOnly && fkt == 0x210 ? ctext::inUtf16(data) : data;
     if (track) {
         pthread_mutex_lock(&g_mx);
         Pending& p = g_pend[g_pendNext++ % kPend];
-        p.fkt = fkt; p.inst0 = data.size() > 0 ? data[0] : 0; p.inst1 = data.size() > 1 ? data[1] : 0; p.t = nowMs(); p.used = false;
+        p.fkt = fkt; p.inst0 = data.size() > 0 ? data[0] : 0; p.inst1 = data.size() > 1 ? data[1] : 0; p.t = nowMs(); p.used = false; p.slow = m.txType == 4;
         pthread_mutex_unlock(&g_mx);
     }
     if (hud) {
@@ -594,6 +567,10 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
     }
     if (m.fblock == kFb && m.src == g_kombi && m.inst == 0 && m.fkt == 0xC01 && m.op == 0xC && m.len >= 2) {
         const int v = (m.data[0] << 8) | m.data[1];
+        if (cdetect::noStateWord(m.data, m.len) && !g_slowOnly) {
+            g_slowOnly = true;
+            printf("[cluster] state word FFFF: drawn on transmission type 4 as BMW's navigation does\n");
+        }
         if (g_6wa && (v & 0x4004) != g_state6wa) printf("[cluster] 6WA state word C01 = %04X\n", (unsigned)v);
         if ((v & 0x4004) != g_state6wa) g_sizeNewer = 0;
         g_state6wa = v & 0x4004;
@@ -620,7 +597,7 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
             printf("[hud] state word C01 = %04X from 82/%02X: HUD %s\n", v, m.inst, v & 0x4000 ? "on" : "off");
             fflush(stdout);
         }
-        g_hudPower = v & 0x4000 ? 1 : 0;
+        g_hudPower = (v & 0x4004) == 0x4000 ? 1 : 0;
     }
     if (g_hudDev && m.fblock == kFb && m.inst == g_hudInst && m.src == g_hudDev && m.op == 0xD) {
         pthread_mutex_lock(&g_mx);
@@ -675,6 +652,20 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
         }
         pthread_mutex_unlock(&g_mx);
     }
+    // ours only (the iDrive navigation's client gets a copy of some of the refusals); left open in the list. All four such
+    // clusters are 6WAs: a 6WB is not slowed down for one that comes by
+    if (g_6wa && m.fblock == kFb && m.src == g_kombi && m.inst == 0 && cdetect::notNow(m.op, m.data, m.len)) {
+        const long long te = nowMs();
+        bool mine = false, wasSlow = false;
+        pthread_mutex_lock(&g_mx);
+        for (unsigned i = 0; i < kPend && !mine; ++i) {
+            const Pending& p = g_pend[i];
+            mine = !p.used && p.fkt == m.fkt && te - p.t < 1000 && p.inst0 == m.data[0] && p.inst1 == m.data[1];
+            if (mine) wasSlow = p.slow;
+        }
+        pthread_mutex_unlock(&g_mx);
+        if (mine && !wasSlow) g_notNowAt = te;
+    }
     if (g_6wa && m.fblock == kFb && m.src == g_kombi && m.op == 0x9) {
         static long long lastErr = 0; static bool said15 = false, said17 = false;
         const bool size = m.fkt == 0xC04 && m.len >= 2 && m.data[0] == 0x00;   // asked again and again: once each
@@ -695,13 +686,18 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
     pthread_mutex_lock(&g_mx);
     for (unsigned i = 0; i < kPend && !ours; ++i) {
         Pending& p = g_pend[i];
-        if (!p.used && p.fkt == m.fkt && t - p.t < 8000 && (m.len < 2 || (m.data[0] == p.inst0 && m.data[1] == p.inst1))) {
+        if (!p.used && p.fkt == m.fkt && t - p.t < (g_slowOnly ? 15000 : 8000) && (m.len < 2 || (m.data[0] == p.inst0 && m.data[1] == p.inst1))) {
             p.used = true; ours = true; ackMs = t - p.t;
         }
     }
     pthread_mutex_unlock(&g_mx);
     if (ours && m.fkt == 0x20E && ackMs >= 0)
         printf("%9.3f [cluster] 6WA swap ack in %lld ms\n", t / 1000.0, ackMs);
+    // told by whom the answer goes to: soon after a text of ours, BMW's matches ours above. Only once ours have come to our
+    // own address, or every text of ours would be sent again for its own answer
+    static bool toUs = false;
+    if (m.dst == g_most.deviceId()) toUs = toUs || ours;
+    else if (toUs && g_plain6wa && m.inst == 0 && cdetect::plainText(m.fkt, m.data, m.len)) g_bmwTexts = g_bmwTexts + 1;
     if (!ours) {
         // the iDrive navigation draws in bursts (polygons 21D, buffer swaps 20E, cursor C06, bar 227): only several foreign
         // drawing results within 3 s count (car 2026-11-08: single stray results made v2 yield wrongly)
@@ -729,6 +725,14 @@ void bar(int value, unsigned inst = kBar) {
     std::vector<uint8_t> b; put16(b, inst);
     b.push_back(0); b.push_back(0); b.push_back((uint8_t)(value >> 8)); b.push_back((uint8_t)value);   // i32 value
     b.push_back(2); send(0x227, b);
+}
+// the bar's scale (229: type, lowest, highest, step, each number an i32 with one byte after it): BMW's navigation sets
+// 0..255 when it makes its areas. Not in bforecast's X3 (428): there the bar's frame stayed empty. The logs show BMW's first
+// 12 bytes; the last 6 are what st1ng's clusterhud-service sends for a 6WB's bar (an F33). A 6WA's own program takes nothing
+// but the highest from it (read by LeongKY, HUD-Plus). A MINI's bar 0x16 was empty without a 229 too (st1ng's notes)
+void barRange(unsigned inst) {
+    static const uint8_t kRange[] = { 1, 0, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 1, 0 };
+    std::vector<uint8_t> b; put16(b, inst); b.insert(b.end(), kRange, kRange + sizeof(kRange)); send(0x229, b);
 }
 void text(unsigned inst, const std::string& iso) {
     std::vector<uint8_t> b; put16(b, inst); b.push_back(1);          // 01: the 6WB shows Latin-1 (car 2026-12-13: š, Ž wrong; cluster_text.hpp)
@@ -777,7 +781,8 @@ void clear6wa(const ClusterLayout& layout) {
 }
 // BMW's bar 0x16: a plain 6WA's, at the HUD's size too (Deadlesszombie's F82 showed it in the
 // HUD without hud-6wa-05, PR 304). Not on a 6WB forced to 6WA: which area BMW's bar has there is not known
-bool plain6waBar() { return g_plain6wa && !g_small6wa; }
+// the clusters on type 4 have it too, small area or not: BMW's navigation shows it on r56jar's (383), ours on bforecast's (428)
+bool plain6waBar() { return g_plain6wa && (!g_small6wa || g_slowOnly); }
 // a 6WB forced to 6WA draws into its cluster with the HUD on as well: its word does not count
 int place6wa() { return cdetect::placeWord(g_state6wa, g_sizeNewer != 0, g_navW, g_navH); }
 bool guidanceOnHud() { return cdetect::onHud(g_small6wa ? -1 : place6wa(), g_navW, g_navH); }
@@ -798,6 +803,10 @@ void hide6wa(const ClusterLayout& layout) {
 typedef carrow::Pt Pt;
 unsigned g_item = 0x80;
 unsigned g_inst = kDraw;                             // instance the polygons go to
+// Those clusters (g_slowOnly) do not show the top rows of the small pair 0x05 / 0x06: the tip of BMW's small arrow, from y 0
+// on, came out flat (wolfeeydebug's F25, 428). The far view, y 0..114, goes this much lower there
+const int kSlowLower = 6;
+int g_lower = 0;
 void polyline(const std::vector<Pt>& p, int type) {
     std::vector<uint8_t> b; put16(b, g_inst); put16(b, g_item++); b.push_back((uint8_t)type); b.push_back((uint8_t)p.size());
     for (size_t i = 0; i < p.size(); ++i) {
@@ -810,7 +819,7 @@ void polyline(const std::vector<Pt>& p, int type) {
             x = (int)floor((x - k6waCx) * g_hudScale + g_hudCx + 0.5);
             y = (int)floor((y - k6waCy) * g_hudScale + g_hudCy + 0.5);
         }
-        put16(b, x); put16(b, y);
+        put16(b, x); put16(b, y + g_lower);
     }
     send(0x21D, b);
 }
@@ -1444,7 +1453,15 @@ void vectorNumber(const char* num, double cx, double cy, double h, double gapPar
         const double gx = x0 - (num[k] == '1' ? 0.4 * sc : 0), gy = cy - h / 2;
         std::vector<carrow::V> run;
         for (int i = 0; i <= n; ++i)
-            if (i == n || p[2 * i] < 0) { if (run.size() >= 2) polyline(carrow::ribbon(run, half)); run.clear(); }
+            if (i == n || p[2 * i] < 0) {
+                // The clusters on type 4 showed a half of a digit only (r56jar, 383), BMW's shapes of up to 24 corners whole:
+                // a digit there in pieces of 10 corners at most, each starting with the last segment of the one before
+                if (g_slowOnly && g_6wa) {
+                    for (size_t a = 0; a + 1 < run.size(); a += 3)
+                        polyline(carrow::ribbon(std::vector<carrow::V>(run.begin() + (a ? a - 1 : 0), run.begin() + std::min(run.size(), a + 4)), half));
+                } else if (run.size() >= 2) polyline(carrow::ribbon(run, half));
+                run.clear();
+            }
             else run.push_back(carrow::mk(gx + p[2 * i] * sc, gy + p[2 * i + 1] * sc));
     }
 }
@@ -2250,14 +2267,14 @@ int main(int argc, char** argv) {
     }
 
     const long long t0 = nowMs();
-    bool shown = false, barShown = false;
+    bool shown = false, barShown = false, barRanged = false;
     unsigned cur6waBuf = layout.drawB;   // 6WA: next draw goes into the other buffer, then 20E swaps to it
     int drawn = -1000, drawnExit = 0, drawnLimit = 0, drawnWhere = 0, hudLimit = 0; long long drawnAngle = -999; std::string drawnExits, drawnLanes; int drawnExitNo = 0;
     int drawnCamera = 0;
     bool drawnAlert = false, hudAlert = false;
     unsigned drawnTune = 0;
     std::string shownStreet = "\x01", shownHudStreet, shown6waStreet = "\x01", shownDist = "\x01", shownUnit = "\x01", shownShield, shownHudShield;
-    int lastBar = -1; unsigned lastBmw = 0;
+    int lastBar = -1; unsigned lastBmw = 0, lastTexts = 0; long long textsAt = 0;
     // BMW's own shapes: the view kind drawn (gv::kFar ...), the HUD's guiding step sent, when the destination was reached,
     // the 6WA's arrow and lane pairs' shown buffers
     int drawnKind = gv::kFar, hudStep = 0; long long arrivedAt = 0; unsigned curLane = 0;
@@ -2458,8 +2475,8 @@ int main(int argc, char** argv) {
             static int asked = 0; static long long next = 0;
             if (g_hudFound) {
                 g_hudProbe = 0;
-                g_hudDev = g_kombi; g_hudInst = 2; g_hudBitmaps = false; g_hudMode = kModeBoth;
-                printf("[hud] the HUD's terminal 82/02 answers: mirror ON (cluster and HUD)\n");
+                g_hudDev = g_kombi; g_hudInst = 2; g_hudBitmaps = false; g_hudMode = kModeAuto;
+                printf("[hud] the HUD's terminal 82/02 answers: mirror ON (the HUD while it is on, else the cluster)\n");
                 gvLoad();
                 shown = false;
             } else if (asked < 3 && t >= next) {
@@ -2469,24 +2486,23 @@ int main(int argc, char** argv) {
             }
         }
         if (g_hudDev) {
-            // where the guidance goes (hud.on mode); auto: the HUD once it answered, the cluster only when it is gone
+            // where the guidance goes (hud.on mode)
             static bool clusterUsed = true; static long long lastReport = 0; static unsigned lastAcks = 0, lastErrs = 0;
-            // the size of each area once at the start (every 0.3 s); auto: afterwards one ImageGetSize of the guidance
-            // area when nothing went to the HUD for 5 s (answered with a result like every command, a few bytes)
-            // local F10 build (#51): the periodic auto-mode queries only while a phone session runs, so an
-            // idle or locked car gets no MOST traffic from here; the one-time size queries at the start stay
-            const bool live = demo || aaRunning();
-            if ((g_hudSizeIdx < kHudSizeCount && t - g_hudLastSend > kHudProbeMs) ||
-                (g_hudMode == kModeAuto && live && t - g_hudLastSend > kHudIdleProbeMs)) {
-                const unsigned area = g_hudSizeIdx < kHudSizeCount ? kHudSizeAreas[g_hudSizeIdx++] : kArea;
-                std::vector<uint8_t> q; put16(q, area); q.push_back(1);
+            // the size of each area once at the start (every 0.3 s)
+            if (g_hudSizeIdx < kHudSizeCount && t - g_hudLastSend > kHudProbeMs) {
+                std::vector<uint8_t> q; put16(q, kHudSizeAreas[g_hudSizeIdx++]); q.push_back(1);
                 sendTo(g_hudDev, g_hudInst, 0xC04, q, 4, g_hudDev == g_kombi);
             }
-            if (g_hudMode == kModeAuto) hudCheck(t);
-            if (g_hudMode == kModeAuto && live) {   // the HUD's state word: asked 5 s after the start, then every 30 s
-                static long long next = 0;
-                if (!next) next = t + 5000;
-                if (t >= next) { next = t + 30000; hudGet(0xC01); }
+            // auto: the HUD's state word, asked for only while a phone session runs (#51: no traffic from here in an idle or locked
+            // car): every 5 s until it is known, 6 times at most, the cluster asked as well, then every 30 s. A change comes by itself
+            if (g_hudMode == kModeAuto) {
+                static long long next = 0; static int asked = 0;
+                if ((demo || aaRunning()) && t >= next) {
+                    next = t + (g_hudPower < 0 && ++asked < 6 ? 5000 : 30000);
+                    hudGet(0xC01);
+                    if (g_hudPower < 0) mostGet(g_kombi, kFb, 0xC01);
+                }
+                hudCheck(t);
             }
             const bool alive = g_hudOk;
             const bool useCluster = g_hudMode == kModeBoth || (g_hudMode == kModeAuto && !alive);
@@ -2511,6 +2527,19 @@ int main(int argc, char** argv) {
                 if (lastReport) printf("[hud] last minute: %u answers, %u errors from the HUD terminal, cluster %s\n",
                                        g_hudAcks - lastAcks, g_hudErrs - lastErrs, clusterUsed ? "used" : "free");
                 lastReport = t; lastAcks = g_hudAcks; lastErrs = g_hudErrs;
+            }
+        }
+        // Refused on type 0: on type 4 from here on, everything again. And once more 9 s after the last refusal: BMW's
+        // navigation hears of them too and puts its own values back some 7 s later, the area hidden (336's log)
+        {
+            static long long later = 0, handled = 0;
+            const long long no = g_notNowAt;
+            if (no != handled && (t - no >= 100 || !g_slowOnly)) {   // also the ones on their way while the word came
+                printf("%9.3f [cluster] refused (41): from here on transmission type 4, everything drawn again\n", t / 1000.0);
+                g_slowOnly = true; shown = false; handled = no; later = no + 9000;
+            } else if (later && t >= later) {
+                later = 0;
+                if (shown && !bmw) { printf("%9.3f [cluster] everything drawn once more\n", t / 1000.0); shown = false; }
             }
         }
         const bool first = want && !shown;
@@ -2573,9 +2602,16 @@ int main(int argc, char** argv) {
                 // layout comes with BMW's guiding step, sent with the frames (below)
                 if (g_hudDev) { OneTerminal hud(true); visible(kIconA, false); visible(kIconB, false); }
             }
-            shown = true; drawn = -1000; lastBar = -1; barShown = false; drawnLanes = "\x01";
+            shown = true; drawn = -1000; lastBar = -1; barShown = barRanged = false; drawnLanes = "\x01";
             drawnKind = gv::kFar; hudStep = 0; arrivedAt = 0;
             shownStreet = shownHudStreet = shownDist = shownUnit = "\x01"; shownShield.clear(); shownHudShield.clear();
+        }
+        // BMW's navigation wrote over our texts: ours again, at most every 2 s (on type 4 they wait in a queue as it is)
+        if (g_6wa && !layout.street && g_bmwTexts != lastTexts && t - textsAt >= 2000) {
+            static int said = 0;
+            if (want && shown && said < 20) { ++said; printf("%9.3f [cluster] BMW's navigation wrote over our texts: sent again\n", t / 1000.0); }
+            lastTexts = g_bmwTexts; textsAt = t;
+            shown6waStreet = shownDist = shownUnit = "\x01";
         }
         if (want && shown) {
             const int big = n.type;                       // the current step, always (bar = its distance)
@@ -2615,8 +2651,11 @@ int main(int argc, char** argv) {
             }
             if (g_6wa) {
                 const std::string& laneText = n.lanes;
-                const int limit = where ? n.speedLimit : 0;   // the demo's 50 too, with the flag
-                const bool alert = n.alert;
+                // No sign and alert on the clusters on type 4: their small area ends at about x 168, in the middle of our sign
+                // (r56jar, 383), and has no room for them beside the arrow
+                const bool slowSmall = g_slowOnly && g_plain6wa && !g_wide6wa && !g_hud05;
+                const int limit = where && !slowSmall ? n.speedLimit : 0;   // the demo's 50 too, with the flag
+                const bool alert = n.alert && !slowSmall;
                 // the badges where the word puts them: with hud-6wa-05 and on the colour HUD these buffers are a HUD's
                 const bool here = (where & (g_hud05 || colourHud ? kSpeedHud : kSpeedCluster)) != 0;
                 const bool changed = big != drawn || ang != drawnAngle || n.exits != drawnExits || exitNumber != drawnExit || laneText != drawnLanes ||
@@ -2696,6 +2735,7 @@ int main(int argc, char** argv) {
                             v.insert(v.end(), l.begin(), l.end());
                         }
                         g_xf = g_hud05;   // hud-6wa-05: the same picture at the HUD's size
+                        g_lower = slowSmall && kind == gv::kFar && !flag ? kSlowLower : 0;
                         gvDraw(nextBuf, v, laneFrom);
                         // the colour layout: the lane row in its own pair
                         if (layout.lane) {
@@ -2730,13 +2770,14 @@ int main(int argc, char** argv) {
                                 printf("[cluster] exit number %d at %.0f,%.0f (%s)\n", n.exitNo, at.x, at.y,
                                        at.centred ? "in the ring" : "beside the symbol");
                             }
+                            g_lower = 0;
                             g_xf = false;   // the badges' places are the HUD's own with hud-6wa-05 (kOnMirror)
                             badges(g_hud05 ? kOnMirror : colourHud ? kOnColourHud : kOn6waWide, here ? limit : 0,
                                    here && alert);
                             if (camera) cameraBadge(camera);
                             g_inst = kDraw;
                         }
-                        g_xf = false;
+                        g_xf = false; g_lower = 0;
                     }
                     swapInst(cur6waBuf, nextBuf);
                     if (g_wide6wa) { visible(nextBuf, true); visible(cur6waBuf, false); }   // the swap alone not tried on this pair
@@ -2766,6 +2807,7 @@ int main(int argc, char** argv) {
                 if (plain6waBar()) {   // BMW's bar 0x16 as on the 6WB: from its MAIN point (gvBar), hidden before it and at a destination
                     if (ph >= 3 && btype != 3) {
                         const int v = gvBar(n.dist);
+                        if (g_slowOnly && !barRanged) { barRange(k6waWideBar); barRanged = true; }   // once each time we show up
                         if (v != lastBar) { bar(v, k6waWideBar); lastBar = v; }
                         if (!barShown) { visible(k6waWideBar, true); barShown = true; }
                     } else if (barShown) { visible(k6waWideBar, false); barShown = false; lastBar = -1; }

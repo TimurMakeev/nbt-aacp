@@ -690,9 +690,9 @@ int iap2_bt_start_retry(long long now, long long first_sent, long long last_sent
 /* Whose iPhone (owner 2026-12-21: Settings > Connections > Wireless, a tick per phone of the car's; the same day,
  * before it: a friend's phone on the car's Bluetooth first, ours on our Wi-Fi, CarPlay on neither). /dev/IAP1 is the
  * iAP channel of whichever iPhone has the car's Bluetooth audio, and that one got our Wi-Fi (an iPhone joins on 5703
- * at once: car 2026-12-18, 0.9 s later) and CarPlayStartSession, while our access point keeps one station (wifi_ap.c:
- * one that joins puts the other off). Its 4e0e names its Bluetooth address (parameter 0, 6 bytes or text; car
- * 2026-12-21: 57 bytes on the Bluetooth link, 0.3 s after its 5702, and in the tunnel; what is in them the log says
+ * at once: car 2026-12-18, 0.9 s later) and CarPlayStartSession, while our access point has one station (wifi_ap.c:
+ * another one gets on only while that one has no session). Its 4e0e names its Bluetooth address (parameter 0, 6 bytes or
+ * text; car 2026-12-21: 57 bytes on the Bluetooth link, 0.3 s after its 5702, and in the tunnel; what is in them the log says
  * from now on). A phone that is not ticked (bt/<addr>.on, nbt_devices.h) gets nothing of our own Wi-Fi:
  *   - on the car's Bluetooth: no Wi-Fi (5703) and no CarPlayStartSession for as long as the link lasts, while
  *     BT_WAIT_FLAG has nbt_knob ask the car for the last CarPlay phone (if that one is ticked: its audio takes the iAP
@@ -761,8 +761,10 @@ static int bt_phone(struct link* l, const unsigned char* p, unsigned n)
     l->refused_at = ms_now();
     if (l->mode == IAP2_BLUETOOTH)
         flag_set(BT_WAIT_FLAG, 0);
-    else if (l->mode == IAP2_TUNNEL)
+    else if (l->mode == IAP2_TUNNEL) {
+        wifi_link_session(0);
         g_stop = 1;
+    }
     return 1;
 }
 
@@ -1620,6 +1622,7 @@ static struct man {
 static struct {
     unsigned seq, state, unit, cur, next, has_next, lane, lanes_on;
     int active;   /* 1 while iAP2 has written status=1 to nav.state */
+    int guided;   /* the iPhone guided since the last iap2_nav_active() */
     long long dist, written;
     char dist_text[16];
 } g_rg;
@@ -1673,7 +1676,9 @@ static void nav_write(void)
     char buf[768];   /* at most about 500: two roads of 123 bytes, lanes, exits, exitno */
     const struct man *cur = man_at(g_rg.cur), *next = man_at(g_rg.next);
     const unsigned lane = g_rg.lane % SLOTS;
-    const int on = GUIDING, two = on && g_rg.has_next;
+    /* a route starts with its first manoeuvre: Yandex guides 4 to 8 s before it sends one (discussion 445) */
+    const int on = GUIDING && (g_rg.active || cur->id), two = on && g_rg.has_next;
+    g_rg.guided |= GUIDING;
     /* Do not clobber another source's nav.state (e.g. nbt_decoder's Waze src=screen reader) with status=0
      * when iAP2 itself was not guiding; iOS sends non-guiding 0x5201 updates while Waze runs or starts a route. */
     if (!on && !g_rg.active)
@@ -1709,10 +1714,13 @@ static void nav_write(void)
 }
 
 /* the iPhone's own route guidance is in nav.state (status=1 written by nav_write): the AltScreen's card reader
- * (cp_alt.c) leaves nav.state to it, owner 2026-12-19 */
+ * (cp_alt.c) leaves nav.state to it, owner 2026-12-19. Also once after it was on only between two of its looks: Yandex's
+ * was for 26 ms, and its card was then taken for Waze's (discussion 445) */
 int iap2_nav_active(void)
 {
-    return g_rg.active;
+    const int on = g_rg.active | g_rg.guided;
+    g_rg.guided = 0;
+    return on;
 }
 
 static void manoeuvre(const unsigned char* p, unsigned n)
@@ -2331,6 +2339,7 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
             l->refused_at = now;
             if (!bt_ticked(l->bt)) {
                 say("%s: the iPhone was unticked for wireless: its session ends", l->name);
+                wifi_link_session(0);
                 g_stop = 1;
             }
         }
@@ -2382,7 +2391,7 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
     if (mode == IAP2_BLUETOOTH ? g_bluetooth == 2 : !unused) {
         flag_clear("/fs/ram3/nbt-aa-media");
         unlink(NAV_STATE);
-        g_rg.active = 0;
+        g_rg.active = g_rg.guided = 0;
         flag_clear("/fs/ram3/nbt-cp-nowplaying");
         flag_clear("/fs/ram3/nbt-cp-signal");
         flag_clear("/fs/ram3/nbt-cp-call");

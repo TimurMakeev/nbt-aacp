@@ -23,7 +23,7 @@ The clusters' names, with a picture of each: [Which cluster do I have?](../READM
 | **6WA-full** cluster (the display goes all the way across, under both dials; F10, F11, F15, F25) | Arrow, distance, unit, street and bar, in the cluster or the colour head-up display depending on the car | By itself: the cluster says so when asked (area 0x15 is 286 x 150); `cluster-f15-hud` forces it | F11 (its head-up display) |
 | **6WB** cluster (the whole cluster is one display) | BMW's own arrow and manoeuvre symbol, its bigger pictures near the turn, street, distance, BMW's bar from 320 m, BMW's lane row, the road number as a sign (A blue, B yellow) | On by itself | F10, F07 |
 | **Head-up display with a 6WA-extended** that shows the cluster's own arrow (F34, F25) | The 6WA's picture at the HUD's size, with iDrive's "HUD navigation" on | `hud-6wa-05` (below) | F34 (our own arrows, until 2026-12-21) |
-| **Head-up display with a 6WB** | BMW's HUD arrow and symbol, street, distance, bar, lanes; the cluster shows the same | By itself once the HUD's terminal answers; `hud.on` (below) to choose where it goes | F10, F11 |
+| **Head-up display with a 6WB** | BMW's HUD arrow and symbol, street, distance, bar, lanes. As with BMW's navigation the cluster stays free while the HUD is on, and shows the same when it is off | By itself once the HUD's terminal answers; `hud.on` (below) to choose where it goes | F10, F11 |
 
 Every arrow is the navigation's own shape, read from the head unit's guidance files (`/fs/sda0/opt/nav/<region>/bin/
 gvStyleDB`) or, where the head unit has none, from a copy built into nbt_cluster (docs/DEVELOPMENT.md, `arrows\`).
@@ -70,6 +70,8 @@ sign goes last, over everything, in a 3.5 px black outline, the alert before it;
 
 Streets: as many words as fit, then the next one cut with a point if 3 of its letters fit ("Str. Iuliu Hatieg." in a
 6WA's 18 characters); symbols the cluster cannot show (" • ", », arrows) are left out, the words after them kept.
+A letter and a combining accent (Google Maps sends ć as c + U+0301) go as one letter; an accent that makes
+none is left out.
 On a 6WB "fit" is in pixels, with the letter widths of the cluster's own font (`ctext::px6wb`): 298, or 205 beside a road
 sign or speed limit picture. The HUD gets the cluster's words at the same moment: its font is narrower by more than its
 field, so what fits the cluster fits it too. BMW's own HUD keeps the last turn's street until 700 m before the next one;
@@ -172,7 +174,7 @@ remove it with `rm`, then restart the head unit.
 | `guidance-active-off` | A 6WA-extended never gets that signal |
 | `cluster-f15-hud` | The 6WA-full's layout, without asking the cluster (it is taken by itself when the cluster answers 286 x 150 for area 0x15) |
 | `cluster-f15-hud-off` | A 6WA stays on the 6WA-extended's layout, whatever its function list and answers say (`cluster-f15-hud` wins over it) |
-| `hud.on` | 6WB with a head-up display: without the file the guidance goes to the cluster and the HUD once the HUD's terminal answers (asked at the start, 3 s and 10 s later). One line `0101 02 0 both` (device, instance, road sign pictures 0 / 1, `both` / `hud` = the HUD only / `auto` = the HUD while it is switched on, then the arrow's scale in percent and its move in x and y) changes it; empty means those values. Nothing on a 6WA |
+| `hud.on` | 6WB with a head-up display: without the file the guidance goes to the HUD while it is switched on and to the cluster while it is off, once the HUD's terminal answers (asked at the start, 3 s and 10 s later); to both until the cluster has said whether the HUD is on (82/00 or 82/02 C01, `0x4000`). One line `0101 02 0 auto` (device, instance, road sign pictures 0 / 1, `auto` = as without the file / `both` = cluster and HUD / `hud` = the HUD only, then the arrow's scale in percent and its move in x and y) changes it; empty means those values. Nothing on a 6WA |
 
 ## Reporting a problem
 
