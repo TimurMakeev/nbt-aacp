@@ -10,11 +10,11 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = '217.1'
-VERSION = f'2026.12.31.{BUILD}-b21e3ccf'
-NAME = 'NBT-AndroidAuto-Installer-217-b21e3ccf-python'
-DIGEST = '72b776bc2d4d5394655fda11e6f5aeb5b3660127d8f2b7d65d37a0b02f498739'
-ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/18333249892/zip'
+BUILD = '218.1'
+VERSION = f'2026.12.31.{BUILD}-409113f3'
+NAME = 'NBT-AndroidAuto-Installer-218-409113f3-python'
+DIGEST = '58b248cdfe3dc5bd344d147a421d890f7cc51d32108a9d5231e019e53ae38b30'
+ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/18336483561/zip'
 APP = f'NBT-AACP-{BUILD}'
 PY = sys.executable
 
