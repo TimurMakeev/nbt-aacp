@@ -20,7 +20,7 @@
  * nearest wins if close enough. The marks are told by where they sit and where their ink lies (ac_mark, ac_accent: the
  * Latin alphabets' accents, š č ž ė ū ę ų, â ș, é, ö; not ß æ ø ł), a point by the baseline. A phone set to Bold Text
  * draws the distance, and mostly the street, a weight bolder: read with the same templates, their strokes made thicker
- * (ac_bold), once the plain ones find no distance.
+ * (ac_bold), once the plain ones find no distance. A Bulgarian street is read with its own letters (ac_street).
  *
  * Results as nav.state (cp_iap2.c): Android Auto's maneuver numbers (sn_icon's: 0 straight, 5 / 6 slight, 7 / 8 turn,
  * 11 U-turn, 34 roundabout, 32 one driven clockwise), a roundabout's angle as Android Auto's (90 right, 180 straight on,
@@ -204,7 +204,7 @@ static int ac_crop(int x0, int y0, int x1, int y1, const int* ks, int nk)
 static const struct act* ac_bold(int n, int slot)
 {
     const struct act* t = &ac_tpl[n];
-    if (!ac.bold || (t->kind != ACT_DIST && t->kind != ACT_STREET) || t->h < 2 || t->h > 64 || t->w > 64)
+    if (!ac.bold || (t->kind != ACT_DIST && t->kind != ACT_STREET && t->kind != ACT_BULGARIAN) || t->h < 2 || t->h > 64 || t->w > 64)
         return t;
     struct act* o = &ac.fat[slot];
     uint8_t* a = ac.fat_a[slot];
@@ -327,7 +327,7 @@ static int ac_match(int kind, const int* ks, int nk, int slack, int* diff)
     for (int i = 0; i < w * h; ++i)
         key = (key ^ AC_A(i % w, i / w)) * 16777619u;
     key |= 1;
-    const int wider = ac.bold && (kind == ACT_DIST || kind == ACT_STREET) ? 2 : 0;
+    const int wider = ac.bold && (kind == ACT_DIST || kind == ACT_STREET || kind == ACT_BULGARIAN) ? 2 : 0;
     const unsigned slot = (key >> 7) % (sizeof(ac.memo) / sizeof(ac.memo[0]));
     if (ac.memo[slot].key == key) {
         *diff = ac.memo[slot].diff;
@@ -341,7 +341,7 @@ static int ac_match(int kind, const int* ks, int nk, int slack, int* diff)
         const int i = n % AC_NTPL, again = n >= AC_NTPL;
         const struct act* t = &ac_tpl[i];
         const int s = slack + again + (t->src ? 1 : 0);
-        if (again && (kind != ACT_STREET || (nt && td[0] <= AC_MATCH)))
+        if (n == AC_NTPL && ((kind != ACT_STREET && kind != ACT_BULGARIAN) || (nt && td[0] <= AC_MATCH)))   /* none near: all once more */
             break;
         int ox, oy, j;
         if (t->kind != kind || abs(t->w + wider - w) > s || abs(t->h - h) > s)
@@ -794,6 +794,8 @@ static const char* ac_accent(const char* l, int mark)
         "oőuűOŐUŰ", "aàeèiìoòuùAÀEÈIÌOÒUÙ", "aącçeęiįkķlļnņrŗsștțuųAĄCÇEĘGĢIĮKĶLĻNŅRŖSȘTȚUŲ", "aąeęiįuųcçsşAĄEĘIĮUŲCÇSŞ" };
     static char out[3];
     const char c = l[0] == '|' ? 'i' : l[0];
+    if (!strcmp(l, "и") || !strcmp(l, "И"))
+        return mark != AC_LOW ? 0 : l[1] == "и"[1] ? "й" : "Й";
     if (c == 'i' && mark == AC_DOT)
         return "i";
     for (const char* p = with[mark]; *p; p += 3)
@@ -829,8 +831,10 @@ static int ac_mark(int k)
 
 /* the street: the weak (grey) components under the distance's top, on one baseline; its letters first, then the marks
  * over, under or beside them (a mark may start left of its letter). How far its letters are from their templates on
- * average, one not known 100 */
-static int ac_street(const struct ac_line* d, int strong, struct ac_result* r)
+ * average, one not known 100. kind: ACT_STREET, *bulgarian then how sure it is a Bulgarian one: 4 for each letter no Latin
+ * one looks like, 1 for some that one does (б and an o with an acute, в and a sharp s), 2 for й; or ACT_BULGARIAN, a street
+ * only if every letter is known */
+static int ac_street_in(const struct ac_line* d, int strong, int kind, struct ac_result* r, int* bulgarian)
 {
     int ord[AC_MAXC], n = 0, base = -1, votes[AC_H] = {0};
     r->road[0] = 0;
@@ -870,7 +874,7 @@ static int ac_street(const struct ac_line* d, int strong, struct ac_result* r)
         int diff, t, h = AC_CH(c), mark = AC_NONE;
         if (c->y1 < base - 24 || c->y0 > base + 8 || (w <= 12 && h <= 7))
             continue;   /* not this line, or a mark */
-        t = ac_match1(ACT_STREET, ord[i], 1, &diff);
+        t = ac_match1(kind, ord[i], 1, &diff);
         /* one component with its mark: read without what hangs under the line (an ogonek, j's hook), or without what
          * touches its top, a small letter's or a capital's */
         for (int part = 0; part < 3 && diff >= 10; ++part) {
@@ -880,7 +884,7 @@ static int ac_street(const struct ac_line* d, int strong, struct ac_result* r)
                 continue;
             ac_cut(ord[i], y0, y1);
             const struct ac_comp rest = *c;
-            const int t2 = ac_match1(ACT_STREET, ord[i], 1, &diff2), stem = t2 >= 0 && !strcmp(ac_tpl[t2].label, "STEM");
+            const int t2 = ac_match1(kind, ord[i], 1, &diff2), stem = t2 >= 0 && !strcmp(ac_tpl[t2].label, "STEM");
             const int margin2 = ac.margin;
             *c = whole;
             if (part) {
@@ -904,12 +908,20 @@ static int ac_street(const struct ac_line* d, int strong, struct ac_result* r)
         if (diff >= 10) {   /* nearer to a Cyrillic letter than to any Latin one (no Latin letter was, in 7 fonts) */
             const int margin = ac.margin;
             int diff2;
-            ac_match1(ACT_CYRILLIC, ord[i], 1, &diff2);
-            cyrillic |= diff2 <= AC_LOOSE && diff2 + 4 <= diff;
+            int t2 = ac_match1(ACT_CYRILLIC, ord[i], 1, &diff2);   /* the Russian shapes, some of them also Bulgarian */
+            cyrillic |= diff2 <= AC_LOOSE && diff2 + 4 <= diff && (kind == ACT_STREET || t < 0 || strcmp(ac_tpl[t].label, ac_tpl[t2].label));
+            if (kind == ACT_STREET && (t2 = ac_match1(ACT_BULGARIAN, ord[i], 1, &diff2)) >= 0 && diff2 <= AC_LOOSE && diff2 + 4 <= diff) {
+                const char* l = ac_tpl[t2].label;
+                if (strstr("г ж з л м н ф ц ч ш щ ъ ь ю я Б Г Д Ж И Л П Ф Ц Ч Ш Щ Ъ Ю Я", l))
+                    *bulgarian += 4;
+                else if (strstr("б в", l))
+                    *bulgarian |= 1;
+                r->left_out += !started && *bulgarian;   /* no sign before the street, a letter of it */
+            }
             ac.margin = margin;
         }
-        if (t < 0 || (diff > AC_MATCH && !(ac_tpl[t].src && diff <= AC_LOOSE && ac.margin >= 15))) {
-            if (!started)
+        if (t < 0 || (diff > AC_MATCH && !((ac_tpl[t].src || kind == ACT_BULGARIAN) && diff <= AC_LOOSE && ac.margin >= 15))) {
+            if (!started && kind == ACT_STREET)
                 continue;   /* a sign or a symbol before the street (a road's shield) */
             mark = AC_NONE;
             lab[ng] = "";   /* not known (Waze's " \xe2\x80\xa2 " or an arrow between two streets): left out, its place
@@ -922,6 +934,11 @@ static int ac_street(const struct ac_line* d, int strong, struct ac_result* r)
             lab[ng] = ac_tpl[t].label;
             if (!strcmp(lab[ng], "STEM"))   /* i's stem (an x high), l (above a capital), I */
                 lab[ng] = mark == 'j' ? "j" : h <= 17 ? "|" : h >= 21 ? "l" : "I";
+            const int low = whole.y1 > base + 2;   /* the same shape, a small letter's lower */
+            if (!strcmp(lab[ng], "у") || !strcmp(lab[ng], "У"))
+                lab[ng] = low ? "у" : "У";
+            else if (!strcmp(lab[ng], "з") || !strcmp(lab[ng], "З"))
+                lab[ng] = low ? "з" : "З";
         }
         started = 1;
         *(mark == AC_HOOK ? &under[ng] : &over[ng]) = mark == 'j' ? AC_NONE : mark;
@@ -972,6 +989,8 @@ static int ac_street(const struct ac_line* d, int strong, struct ac_result* r)
         if (prev_x1 >= 0 && c->x0 - prev_x1 >= 8)
             ac_put(out, &len, sizeof(out), " ");
         const char* acc = ac_accent(lab[g], under[g] ? under[g] : over[g]);
+        if (kind == ACT_STREET && over[g] == AC_LOW && !strcmp(lab[g], "u"))
+            *bulgarian |= 2;
         if (len && out[len - 1] == ' ' && !lab[g][0])
             ;   /* an unknown glyph after a space: nothing */
         else
@@ -989,9 +1008,31 @@ static int ac_street(const struct ac_line* d, int strong, struct ac_result* r)
     }
     /* a Cyrillic street reads as the Latin letters it looks like ("Cacaa" for "Садова", discussion 488): no street then,
      * nor with a small letter beside a Cyrillic unit */
-    if (letters && unknown * 4 <= letters && !cyrillic && !(d->cyrillic && strpbrk(out, "abcdefghijklmnopqrstuvwxyz")))
+    if (letters && unknown * 4 <= letters && !cyrillic &&
+        (kind == ACT_BULGARIAN ? !r->left_out : !(d->cyrillic && strpbrk(out, "abcdefghijklmnopqrstuvwxyz"))))
         strcpy(r->road, out);
     return letters ? off / letters : 100;
+}
+
+/* the street in Latin letters, or in Bulgarian ones if one of them is there and they fit better (discussion 430: Waze
+ * draws the Bulgarian shapes, a t like an m, an i like a u, so that "Утро" also reads as "Ympo"). A Russian or
+ * Ukrainian one is still left out */
+static int ac_street(const struct ac_line* d, int strong, struct ac_result* r)
+{
+    int bulgarian = 0;
+    const int off = ac_street_in(d, strong, ACT_STREET, r, &bulgarian);
+    if (!bulgarian && !d->cyrillic)
+        return off;
+    struct ac_result b = *r;
+    b.left_out = 0;
+    const int off2 = ac_street_in(d, strong, ACT_BULGARIAN, &b, 0);
+    if (b.road[0] && off2 < off) {
+        *r = b;
+        return off2;
+    }
+    if (bulgarian >= 8 || (bulgarian >= 2 && r->left_out))
+        r->road[0] = 0;
+    return off;
 }
 
 /* ---- Waze without its route ---- */

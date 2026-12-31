@@ -343,6 +343,59 @@ static void test_bold(void)
             }
 }
 
+/* a Cyrillic street from x, letters 2 px apart: Bulgarian shapes, or with russian the letters those differ in from
+ * ACT_CYRILLIC (drawn as one letter each, the breve a mark); what is not Cyrillic as text() draws it */
+static int cyrillic(const char* s, int x, int base, int level, int russian)
+{
+    for (; *s; ++s) {
+        char one[3] = {s[0], s[1], 0};
+        if (!((unsigned char)*s & 0x80)) {
+            one[1] = 0;
+            x = text(ACT_STREET, one, x, base, level);
+            continue;
+        }
+        ++s;
+        const int breve = !strcmp(one, "й"), low = strstr("у р ф", one) ? 5 : strstr("д з", one) ? 6 : strstr("ц щ Ц Щ", one) ? 4 : 0;
+        const struct act* t = russian ? find(ACT_CYRILLIC, breve ? "и" : one) : 0;
+        const int rus = t != 0;
+        if (!t)
+            t = find(ACT_BULGARIAN, breve ? "и" : !strcmp(one, "У") ? "у" : one);   /* the same shape, higher up */
+        if (!t) {
+            printf("no template %s\n", one);
+            continue;
+        }
+        draw(t, x, base + (rus && strcmp(one, "ф") ? t->h > 17 && strcmp(one, "б") ? 4 : 0 : low) - t->h + 1, level);
+        if (breve)
+            mark(0x8c, x, t->w, t->h, base, level);
+        x += t->w + 2;
+    }
+    return x;
+}
+
+/* Waze's street in Bulgarian (discussion 430): read, never as the Latin letters it looks like; a Russian one left out */
+static void test_bulgarian(void)
+{
+    static const struct { const char *street, *road; int russian; } c[] = {
+        {"бул. България", "бул. България", 0}, {"ул. Захари Зограф", "ул. Захари Зограф", 0}, {"пл. Гео Милев", "пл. Гео Милев", 0},
+        {"ж.к. Чайка", "ж.к. Чайка", 0}, {"ул. Шипка 8", "ул. Шипка 8", 0}, {"Щъркел", "Щъркел", 0}, {"Юрий Филипов", "Юрий Филипов", 0},
+        {"Ямбол", "Ямбол", 0}, {"бул. Утро", "бул. Утро", 0}, {"Цвете", "Цвете", 0}, {"Обзор", "Обзор", 0}, {"Нежност", "Нежност", 0},
+        {"Садовая ул.", "", 1}, {"ул. Мира", "", 1}, {"Дачний пр.", "", 1}, {"Str. Unirii", "Str. Unirii", 0} };
+    for (g_bold = 0; g_bold < 2; ++g_bold)
+        for (unsigned i = 0; i < sizeof(c) / sizeof(c[0]); ++i) {
+            struct ac_result r;
+            char what[200];
+            blank(0);
+            draw(find(ACT_ICON, "T8"), 36, 54, 255);
+            text(ACT_DIST, "200", 106, 92, 255);
+            text(ACT_DIST, "m", 185, 92, 255);
+            cyrillic(c[i].street, 27, 149, 202, c[i].russian);
+            const int read = ac_read(g_y, AC_W, &r);
+            snprintf(what, sizeof(what), "Bulgarian%s, '%s': read %d, '%s'", g_bold ? ", bolder" : "", c[i].street, read, r.road);
+            check(what, read == 1 && r.dist_m == 200 && r.type == 8 && !strcmp(r.road, c[i].road));
+        }
+    g_bold = 0;
+}
+
 static void test_drawn(void)
 {
     struct ac_result r;
@@ -781,6 +834,7 @@ int main(int argc, char** argv)
     test_drawn();
     test_units();
     test_bold();
+    test_bulgarian();
     test_publish();
     test_still();
     if (argc >= 3)
