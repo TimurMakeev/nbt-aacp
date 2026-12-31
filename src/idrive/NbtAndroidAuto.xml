@@ -101,7 +101,9 @@
       <raAction id="712"/>
       <raAction id="906"/>
       <raAction id="909"/>
-      <raAction id="912"/>
+      <raAction id="3402"/>
+      <raAction id="3405"/>
+      <raAction id="3409"/>
       <hmiAction id="992" target="50"/>
       <raAction id="4162"/>
       <raAction id="4169"/>
@@ -160,6 +162,9 @@
       <!-- "Android Auto DPI": the gauge's text ("Android Auto DPI: 150", texts 164 .. 174, plugin) and its value -->
       <textIdModel id="1106" textId="169" preinst="false"/>
       <raGaugeModel id="1107" increment="10" max="200" min="100" value="150"/>
+      <!-- "Touchpad sensitivity": the gauge's text ("Touchpad sensitivity: 50 %", texts 341 .. 351, plugin) and its value -->
+      <textIdModel id="3406" textId="346" preinst="false"/>
+      <raGaugeModel id="3407" increment="10" max="100" min="0" value="50"/>
       <!-- "Music volume during navigation": the gauge's text (texts 320 .. 340, plugin) and its value in percent -->
       <textIdModel id="4414" textId="325" preinst="false"/>
       <raGaugeModel id="4413" increment="5" max="100" min="0" value="25"/>
@@ -257,7 +262,8 @@
       <raBoolModel id="793"/>
       <raBoolModel id="907"/>
       <raBoolModel id="910"/>
-      <raBoolModel id="913"/>
+      <raBoolModel id="3403"/>
+      <raBoolModel id="3410"/>
       <textIdModel id="6055" textId="285" preinst="false"/>
       <raListModel id="4161" modelType="Language"/>
       <raListModel id="4168" modelType="Choice"/>
@@ -293,7 +299,8 @@
       <textIdModel id="12905" textId="12905" preinst="false"/>
       <textIdModel id="7920" textId="7920" preinst="false"/>
       <textIdModel id="12908" textId="12908" preinst="false"/>
-      <textIdModel id="12911" textId="12911" preinst="false"/>
+      <textIdModel id="15401" textId="15401" preinst="false"/>
+      <textIdModel id="15408" textId="15408" preinst="false"/>
       <textIdModel id="7930" textId="7930" preinst="false"/>
       <textIdModel id="13130" textId="13130" preinst="false"/>
       <textIdModel id="16403" textId="16403" preinst="false"/>
@@ -501,7 +508,12 @@
           <!-- touchpad: nbt_knob, looked at each time the picture is shown -->
           <checkbox id="3920" action="3921" model="3922" textModel="7920" text="Multimedia opens the source list"/>
           <checkbox id="908" action="909" model="910" textModel="12908" text="Use controller touchpad in CarPlay / Android Auto"/>
-          <checkbox id="911" action="912" model="913" textModel="12911" text="Touchpad map gestures (CarPlay, beta)"/>
+          <!-- touch-cursor: the same, over Android Auto / CarPlay instead of the gestures. CarPlay: from the next connection (nbt_carplay) -->
+          <checkbox id="3401" action="3402" model="3403" textModel="15401" text="Touchpad moves a cursor (iPhone: after reconnect)"/>
+          <!-- touch-sensitivity: how far the cursor and two fingers go, text by the value; greyed out without the cursor -->
+          <gauge action="3405" id="3404" model="3407" textModel="3406"/>
+          <!-- touch-two-fingers (a trial): a zoom goes where the two fingers go too -->
+          <checkbox id="3408" action="3409" model="3410" textModel="15408" text="Two fingers: move the map while zooming (test)"/>
           <button id="991" action="992" model="6055" text="Forward controller buttons when a session is running"/>
           <!-- bmw-app: menu / fav8 / none (none: BACK), nbt_knob at each push of the car's icon -->
           <list id="4160" model="4161" action="4162"/>

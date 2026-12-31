@@ -538,6 +538,108 @@ running and no phone connected:
 
 **Send back:** the answers to 1-4 (a photo of the box if you can) and the output of step 5.
 
+## touch-cursor
+
+**Unknown:** whether a tap on the pad
+is told from a finger that rests on it, whether the phone takes two fingers for the zoom (the touch screen is declared as
+type 2), and whether the speed feels right. Car 2026-12-29 (F36): the cursor comes and moves, a push taps. Its place given
+to the phone's touch pad as well made Android Auto's highlight run from button to button: off since (`focus=1` for tests).
+Turning did not zoom but tapped: its two fingers began 80 px apart, too close for Android to zoom (about 150 are needed);
+220 since.
+
+**In the car,** Android Auto in full screen, Settings > Interaction > "Touchpad moves a cursor (iPhone: after reconnect)" on:
+
+1. Slide a finger over the pad: does a round cursor come up in the middle and follow it? Gone 5 s after the last move?
+2. Tap the pad with the cursor on a button: is it taken? A push too? Any tap you did not mean? Does Android Auto's
+   highlight stay still while the cursor moves, and Waze's keyboard open?
+3. On the map: two fingers apart and together. Does it zoom, and at the cursor? Turn the knob: any tap? There must be none.
+4. In a list: slide two fingers up and down; on the map: in all directions. Then tap, and at once slide one finger: does it
+   drag, without a tap? Any tap you did not mean, in any of these?
+5. Write a letter on the pad, slowly, then two more (only the log takes them for now; NBT controllers do recognise them: F10, F31, discussions 207 and 16).
+6. The log:
+```
+%CAR% "grep -e Pad -e Cursor /fs/ram3/nbt-aa-native/knob.log | tail -200; grep -h -e 'touch pad' -e 'touch ->' /fs/ram3/nbt-aa-native/*.log | tail -60"
+```
+Two fingers, two ways to compare (2026-12-30, host only): a pinch taken for a scroll stayed one until both fingers were off (in
+a simulation up to 42 % of the pinches), now it changes to the zoom as soon as the distance says so; the map still moves by about
+110 px before that. The other way, file `touch-two-fingers` (Settings > Interaction > "Two fingers: ...", since renamed): the
+phone gets two fingers all the time, their middle by the one place the pad tells of, their distance by its percent.
+In the car (kurzor15, 2026-12-30) that way began late and clicked in the app menu, the first way did not click. It waited for
+20 % between the fingers, now 8 %. A slide whose fingers drift apart left one of the phone's two almost where it came down,
+which is a click; now each goes 90 px at least. In both ways the cursor is shown pressed from the first to the last of a
+gesture, and a push of the knob is nothing while two fingers scroll or zoom and 250 ms after (two that only rest are the hand).
+In the car (kurzor16, the same day) the second way still clicked in the app menu, though each finger went 90 px: the list goes with
+the first finger, the second stays over its icon all the way. So a scroll is one finger on the phone in both ways now, and only a
+zoom puts two down; the option decides whether that zoom moves too ("move the map while zooming"). What is a zoom comes from 55
+recorded gestures: the first distance the pad tells is often a leap (100, 165, 166, 168: a scroll), so the change counts from
+there; a zoom goes at most 15 pad units per percent, a scroll 23 or more. The same log through the new code: 3 of 30 scrolls
+put two fingers down (30 before), zooms begin after 0.24 s (0.14 before, the slowest 0.32 instead of 0.53). Host only so far.
+The same log once more, gesture by gesture (host only): 8 of 20 zooms began with 90 px of a scroll, as the way was
+counted from where a finger was in the gesture before, and as the pad leaves one distance out when the second finger comes; now 0.
+2 of 30 scrolls became a zoom, one as the distance leaps while the fingers are lifted (116, 95, the end), one as it counts anew
+after a finger was lost (222, 158); now 0: out of a scroll it takes two messages. A scroll there and back is not
+moved on by 90 px at its end any more. CarPlay takes the same touches (two fingers in one report); its maps know two fingers
+from iOS 26 on, the app has to support it too: not tried with an iPhone.
+Then 160,000 random runs of gestures, taps, pushes and lost messages: a division by 0 (kurzor16 to 18: a finger lost with
+hardly any distance left) ended nbt_knob, and with the option on a tap soon after a zoom put a finger down before the zoom's two
+were lifted. Both mended; one finger and the knob do what they did.
+A second review found what those runs left out: the page going away in the middle of a gesture and two fingers that rest for more
+than 5 s could leave a finger down or the push without its end; a leap and an end was a zoom; a pause of the pad right after a
+finger came down was taken for a tap. Mended, tests for each; the car's logs give the same as before.
+A third one looked at pauses of the pad (up to 240 ms, 320 with a message lost): a finger that never left the pad could click after
+one, and a drag after a tap ended there. Only a touch the pad says has begun can be a tap now, and a drag lasts over 600 ms.
+Two fingers that only rest do not scroll any more when one is lifted first and the pad tells of the other's place. The first
+click of a double tap comes up to 60 ms later for it. Host only.
+In the car (kurzor21, the same day) a scroll with two fingers went by fits and starts, lit up the rows and clicked once. The log:
+one scroll was a row of drags of 90 px, a new one every 170 ms, 293 in 8 minutes. The car computes in the x87's 80 bits, there
+`tx != fx_ + mx` is true for a value that was stored in between: "at the edge" with nearly every step, the finger was lifted and
+put down again. On a PC (SSE) it never happens, so no test showed it. Places are compared with a tolerance now, and the pad's
+test has to be built with `-mfpmath=387` too. The same log through the new code: 57 touches for 278, 4 of them short for 250.
+Its steps are even now (by the time gone by, over 90 ms, so 30 ms more behind the fingers), a slow finger's short ways add up, and
+up or down it has 300 px to go before the edge, 200 before. Host only so far.
+Asked for after that (the same day): no tap for 250 ms after two fingers instead of 500, from when the pad told of two the last
+time (in the car's logs no touch between the two would have been a tap); one finger that is left, or comes too soon, moves the
+cursor once it goes 120 units, 150 ms after the two, and is not dead until it is lifted. And the scroll stopped dead at its end:
+the phone's finger stood for 60 to 320 ms before it was lifted. It is let go with the last of the way now, still moving, and the
+app lets the list run out. Not when the fingers rested for 80 ms before. The pad tells of the first finger that goes (C43 type 3,
+phase 4, one finger, or C44's lift) some 80 ms before the end of the two: enough to let go, the gesture itself goes on until its
+own end. In the logs 28 of 34 scrolls that ended moving are let go so (0 before), the others at the picture's edge or slowing down.
+
+Two fingers close to each other: the pad itself tells how many there are (C43, byte 10), and takes two close ones for one now
+and then, in the recordings for 80 to 160 ms. Up to 180 ms are bridged. Two that begin as one finger are one until the pad
+says two: it gives one place only, nothing there tells them apart.
+
+Settings > Interaction > "Touchpad sensitivity" (file `touch-sensitivity`): 0 % half as far, 50 % as before, 100 % twice; read when
+the picture is shown again.
+For tests the file `touch-cursor` in the package folder may hold `speed=150` (percent, instead of that) and
+`gesture=0` (without the two fingers below).
+
+Two fingers: the cursor stays; pinching zooms at it, both the same way drags one finger there. The controller tells of them
+in C43 only. F36, 2026-12-29: gesture mode B5 in C41 switches it on (the first one tried). A second finger that comes later
+ends the first one's drag, and that end arrives up to 0.2 s into the two: taken for the end of both, it cut scrolls into
+pieces (some 24 px in 40 ms, perhaps a tap to the phone) and made the zoom start again; ignored since. A finger lifted a
+moment after the other is no tap any more. Dragging, scrolling and zooming lagged (car, 2026-12-29): the pad's
+two places in 80 ms went out at once and the phone got the last; now four steps of 20 ms, and the way made before a scroll is
+told from a zoom (about 0.25 s, the pad's own messages) is caught up with. With two fingers half the pad's height is half the picture's or more (faster = further). That build (kurzor11) clicked by itself
+with two fingers, mostly near the picture's edges, and the app menu did not scroll (car, 2026-12-30): what was left of the way
+or of the zoom made the phone's fingers come down once more for a few pixels, which is a click. Now they go 90 px at least,
+the zoom's two 37 each. The next one (kurzor12) still clicked at the edge when the app menu was dragged sideways, ran far on in
+it, and Waze's map did not move with a button at the right or at the top (car, 2026-12-30): from the edge the finger went to the
+other one, on the buttons. Now it always comes down by the cursor, 100 px and more off the edges, goes 28 px aside and back at
+first (a list that scrolls the other way takes it then, no click) and is still for 60 ms before it is lifted (no running on).
+Tested against a stand-in for a map with buttons, a list, a grid and a row of tiles, and good in the car (F36, Android Auto, 2026-12-30).
+
+**CarPlay** (not tried in any car): with the option ticked as the iPhone connects, `nbt_carplay` declares a touch screen for two
+fingers next to the knob (display features 0x0a, primary input still the knob: as LIVI does) and makes its reports of the same
+lines (`cp_input.c`). Unknown: whether the iPhone keeps the knob's focus as it was with a touch screen declared, whether a
+turn brings the focus back after a tap, and which map apps zoom. Do steps 1-4 there too, and turn, tilt and push the knob
+without a cursor. Unticked and connected again, all must be as before. The log:
+```
+%CAR% "grep -h -e 'info input' -e 'input:' /fs/ram3/nbt-aa-native/carplay-*.log | tail -20"
+```
+
+**Send back:** the answers to 1-5 and the output of step 6; with CarPlay its own answers and log.
+
 ## How the answers come back
 
 Paste the outputs into the conversation (or attach the files fetched with `%CAR% "cat ..." > file`), each under the

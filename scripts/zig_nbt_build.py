@@ -144,6 +144,14 @@ def jobs(out):
     from aa_session_overlay import update_staged_session
     reference = out/'reference'
     shutil.copytree(w/'reference/src', reference)
+    # Older cached NBT-AAD trees predate the cursor. Patch only the temporary copy.
+    for filename in ('aa_session.cpp', 'sdr_builder.cpp', 'touch_types.hpp'):
+        unit = reference / filename
+        unit.write_text(unit.read_text())
+    patch = 'patches/nbt-aad-zz-touch-cursor.patch'
+    apply = ['git', 'apply', '-p3', '--directory=' + str(reference)]
+    if subprocess.run([*apply, '--reverse', '--check', patch], stderr=subprocess.DEVNULL).returncode:
+        subprocess.run([*apply, patch], check=True)
     shutil.copyfile(aa/'aa_cryptor.hpp', reference/'aa_cryptor.hpp')
     shutil.copyfile(aa/'aa_cryptor_mbedtls.cpp', reference/'aa_cryptor.cpp')
     for p in ('aa_session', 'aa_cryptor', 'audio/audio_acks', 'sdr_builder', 'crash_handler'):

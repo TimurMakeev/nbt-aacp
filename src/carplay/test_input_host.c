@@ -11,19 +11,6 @@
  * input.fifo gave (wheel_flush, as input_thread does): added up into one report (at most 127 a report) and one rest,
  * a key after turns sending the turns first, inverted with --knob-invert.
  */
-#include <unistd.h>
-#include <string.h>
-#include "../map_state.h"
-static int enabled, hidden;
-static long long session;
-static struct MapTarget buttons;
-static int test_access(const char* path, int mode)
-{
-    (void)mode;
-    if (!strcmp(path,MAP_OPTION)) return enabled ? 0 : -1;
-    return hidden && !strcmp(path,MAP_HIDDEN) ? 0 : -1;
-}
-#define access test_access
 #include "cp_input.c"
 
 struct cp_options g_opt;
@@ -32,7 +19,7 @@ volatile int g_call_status;
 volatile long long audio_key_ms;
 volatile int audio_playing;
 
-static struct { unsigned uid, n; unsigned char r[5]; long long at; } g_sent[32];
+static struct { unsigned uid, n; unsigned char r[12]; long long at; } g_sent[32];
 static unsigned g_count;
 static int g_bad;
 
@@ -45,7 +32,7 @@ long long ms_now(void)
 
 void airplay_hid(unsigned uid, const unsigned char* report, unsigned n)
 {
-    if (g_count < 32 && n <= 5) {
+    if (g_count < 32 && n <= 12) {
         g_sent[g_count].uid = uid;
         g_sent[g_count].n = n;
         memcpy(g_sent[g_count].r, report, n);
@@ -63,13 +50,7 @@ void airplay_request_ui(const char* url) { (void)url; }
 int airplay_connected(void) { return 1; }
 static int g_backlog;   /* the iPhone's unanswered event messages, as the test sets them */
 int airplay_event_backlog(void) { return g_backlog; }
-long long airplay_map_session(void) { return session; }
-int file_read(const char* path, void* buf, unsigned max)
-{
-    if (strcmp(path,MAP_TARGET) || max!=sizeof(buttons)) return -1;
-    memcpy(buf,&buttons,max);
-    return sizeof(buttons);
-}
+int file_read(const char* path, void* buf, unsigned max) { (void)path; (void)buf; (void)max; return -1; }
 
 static void check(const char* what, int ok)
 {
@@ -83,70 +64,78 @@ static int knob_is(unsigned i, int buttons, int x, int y, int wheel)
            (signed char)g_sent[i].r[1] == x && (signed char)g_sent[i].r[2] == y && (signed char)g_sent[i].r[3] == wheel;
 }
 
-static void gesture(int kind,int phase,int x,int y,int scale,int fingers)
+static int touch_is(unsigned i, int on0, int x0, int y0, int on1, int x1, int y1)
 {
-    char buf[96];
-    snprintf(buf,sizeof(buf),"G %d %d %d %d %d %d %lld",kind,phase,x,y,scale,fingers,ms_now());
-    line(buf);
+    const unsigned char* const r = g_sent[i].r;
+    return i < g_count && g_sent[i].uid == HID_TOUCH && g_sent[i].n == 12 && r[0] == 0 && r[1] == on0 &&
+           (r[2] | r[3] << 8) == x0 && (r[4] | r[5] << 8) == y0 && r[6] == 1 && r[7] == on1 &&
+           (!on1 || ((r[8] | r[9] << 8) == x1 && (r[10] | r[11] << 8) == y1));
 }
-static int touch(unsigned i,int down,int x,int y)
+
+/* the touchpad's cursor: lines of knob/pad_cursor.hpp as reports of the touch screen */
+static void touch_checks(void)
 {
-    const unsigned char* r=g_sent[i].r;
-    return i<g_count && g_sent[i].uid==HID_MAP && g_sent[i].n==5 && r[0]==down &&
-           r[1]+256*r[2]==x && r[3]+256*r[4]==y;
-}
-static void test_map(void)
-{
-    g_count=0;
-    g_opt.width=1280; g_opt.height=480;
-    buttons=(struct MapTarget){ms_now(),1280,480,1200,164,224};
-    session=buttons.at-100;
-    map_blocked_until=0;
-    gesture(3,1,2048,2048,100,1);
-    gesture(3,2,3072,3072,100,1);
-    check("off by default",!g_count && !g_map.kind);
-    enabled=1;
-    gesture(3,1,2048,2048,100,1);
-    gesture(3,2,2078,2078,100,1);
-    check("stationary finger: no click",!g_count);
-    gesture(3,2,3072,3072,100,1);
-    gesture(3,4,3072,3072,100,0);
-    check("diagonal right/up and lift",g_count==3 && touch(0,1,640,240) && touch(1,1,960,120) && touch(2,0,960,120));
-    g_count=0;
-    gesture(3,1,2048,2048,100,1);
-    gesture(3,2,1024,1024,100,1);
-    hidden=1;
-    map_poll();
-    hidden=0;
-    check("leaving CarPlay releases drag",g_count==3 && touch(2,0,320,360));
-    g_count=0;
-    gesture(5,1,2048,2048,100,2);
-    gesture(5,2,2048,2048,119,2);
-    check("below BMW zoom threshold",!g_count);
-    gesture(5,2,2048,2048,120,2);
-    gesture(5,4,2048,2048,120,0);
-    check("spread: one plus tap",g_count==2 && touch(0,1,1200,164) && touch(1,0,1200,164));
-    map_last_tap=0;
-    gesture(6,1,2048,2048,100,2);
-    gesture(6,2,2048,2048,80,2);
-    check("pinch: one minus tap",g_count==4 && touch(2,1,1200,224) && touch(3,0,1200,224));
-    g_count=0;
-    buttons.at-=2000;
-    gesture(5,1,2048,2048,100,2);
-    gesture(5,2,2048,2048,140,2);
-    check("stale frame: no contact",!g_count && !g_map.kind);
-    buttons.at=ms_now();
-    gesture(3,1,2048,2048,100,1);
-    gesture(3,2,1024,1024,100,1);
-    g_map.last-=351;
-    map_poll();
-    check("missing end: release",g_count==3 && touch(2,0,320,360));
-    g_count=0;
-    gesture(3,1,2048,2048,100,1);
-    gesture(3,2,1024,1024,100,1);
-    session=0;
-    map_poll();
-    check("disconnect: no carryover",g_count==2 && !g_map.down && !g_map.kind);
+    g_count = 0;
+    line("T 3 0 0 1 640 240");
+    check("no touch screen declared: a finger's line is nothing", g_count == 0);
+    g_opt.touch = 1;
+    g_opt.width = 1280;
+    g_opt.height = 480;
+    line("T 3 0 0 1 640 240");
+    line("T 3 1 0 1 640 240");
+    check("a tap: down, up at its place", g_count == 2 && touch_is(0, 1, 640, 240, 0, 0, 0) && touch_is(1, 0, 640, 240, 0, 0, 0));
+    g_count = 0;
+    line("T 3 0 0 1 300 200");
+    line("T 3 2 0 1 345 200");
+    touch_flush(0);
+    line("T 3 2 0 1 400 210");
+    line("T 3 1 0 1 400 210");
+    check("a drag: down, both moves, up",
+          g_count == 4 && touch_is(1, 1, 345, 200, 0, 0, 0) && touch_is(2, 1, 400, 210, 0, 0, 0) && touch_is(3, 0, 400, 210, 0, 0, 0));
+    g_count = 0;
+    line("T 3 0 0 1 552 306");
+    line("T 3 5 1 2 552 306 728 174");
+    line("T 3 2 0 2 540 315 740 165");
+    touch_flush(0);
+    line("T 3 6 1 2 540 315 740 165");
+    line("T 3 1 0 1 540 315");
+    check("a pinch: one, two, both move, one, none",
+          g_count == 5 && touch_is(0, 1, 552, 306, 0, 0, 0) && touch_is(1, 1, 552, 306, 1, 728, 174) &&
+              touch_is(2, 1, 540, 315, 1, 740, 165) && touch_is(3, 1, 540, 315, 0, 0, 0) && touch_is(4, 0, 540, 315, 0, 0, 0));
+    g_count = 0;
+    line("T 3 2 0 1 500 200");
+    line("T 7 0 0 1 100 100");
+    line("T 3 0 0 1 5");
+    line("T 3 0 2 1 5 5");
+    line("T 3 9 0 1 5 5");
+    touch_flush(1);
+    check("a move without a finger, another surface, broken lines: nothing", g_count == 0);
+    line("T 3 0 0 1 100 100");
+    g_backlog = 10;
+    line("T 3 2 0 1 150 100");
+    touch_flush(0);
+    line("T 3 2 0 1 200 100");
+    touch_flush(0);
+    check("iPhone behind: moves wait", g_count == 1);
+    line("T 3 1 0 1 210 100");
+    check("the finger lifted: its last place, then up, at once", g_count == 3 && touch_is(1, 1, 200, 100, 0, 0, 0) && touch_is(2, 0, 210, 100, 0, 0, 0));
+    g_backlog = 0;
+    g_count = 0;
+    line("T 3 0 0 1 100 100");
+    line("T 3 0 0 1 700 300");
+    check("never lifted, then a new one: lifted first", g_count == 3 && touch_is(1, 0, 100, 100, 0, 0, 0) && touch_is(2, 1, 700, 300, 0, 0, 0));
+    touch_forget();
+    g_count = 0;
+    line("T 3 0 0 1 5000 -4");
+    check("never off the screen", g_count == 1 && touch_is(0, 1, 1279, 0, 0, 0, 0));
+    line("T 3 1 0 1 0 0");
+    g_count = 0;
+    line("R 65536 1");
+    line("K 23 1");
+    line("K 23 0");
+    check("the knob as before with a touch screen", g_count == 4 && knob_is(0, 0, 0, 0, 1) && knob_is(1, 0, 0, 0, 0) &&
+          knob_is(2, 1, 0, 0, 0) && knob_is(3, 0, 0, 0, 0));
+    g_opt.touch = 0;
 }
 
 int main(void)
@@ -255,7 +244,7 @@ int main(void)
     wheel_flush(0);
     check("iPhone behind for WHEEL_HOLD_MS: sent anyway", g_count == 2 && knob_is(0, 0, 0, 0, 2) && knob_is(1, 0, 0, 0, 0));
     g_backlog = 0;
-    test_map();
+    touch_checks();
     printf(g_bad ? "FAILED: %d\n" : "all as intended\n", g_bad);
     return g_bad != 0;
 }

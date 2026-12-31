@@ -40,8 +40,13 @@ camera_cluster = (programs/'nbt_cluster').is_file()
 if camera_cluster:
  for binary in ['nbt_cluster','nbt_decoder']:
     assert b'/fs/ram3/nbt-aa-camera' in (programs/binary).read_bytes()
-for binary in ['nbt_knob','nbt_carplay','nbt_decoder','nbt_remote','libNbtAndroidAutoMain.so']:
- assert b'carplay.mapgestures' in (programs/binary).read_bytes(), binary
+for binary in ('nbt_knob','nbt_carplay','nbt_remote','libNbtAndroidAutoMain.so','native_service'):
+ assert b'touch-cursor' in (programs/binary).read_bytes(), binary
+for binary in ('nbt_knob','nbt_carplay','nbt_decoder'):
+ assert b'carplay.mapgestures' not in (programs/binary).read_bytes(), binary
+for binary in ('nbt_knob','nbt_decoder'):
+ assert b'/nbt-aa-cursor' in (programs/binary).read_bytes(), binary
+assert b'NBT_PAD_ABSOLUTE' in (programs/'oneplus_native').read_bytes()
 service=(programs/'native_service').read_bytes()
 assert service.startswith(b'\x7fELF') and b' usb -vvv -b %d -d %d\0' in service
 # Ensure both the UI and AirPlay negotiation were built with the optional codec.
@@ -70,7 +75,7 @@ for e in manifest['files']:
     options=b.findall(".//optionComponents/button[@action='704']")
     assert len(options)==1 and options[0].get('id')=='829' and options[0].get('model')=='8142'
     # Match the original selection widgets and the ordered controls on each
-    # settings page. RU adds a connection page and two Interaction preferences.
+    # settings page. RU adds a connection page and four Interaction preferences.
     def list_models(root):
         return sorted((e.get('id'),e.get('modelType')) for e in root.iter('raListModel'))
     # Only the Bluetooth choices have no detail line. Retain all IDs and actions.
@@ -87,13 +92,16 @@ for e in manifest['files']:
     assert b.find(".//raAction[@id='3931']") is not None and b.find(".//raBoolModel[@id='3932']") is not None
     actual['68'].remove(('checkbox','3920','3921','3922'))
     pad=actual['68'].index(('checkbox','908','909','910'))
-    assert actual['68'].pop(pad+1)==('checkbox','911','912','913')
-    assert b.find(".//raAction[@id='912']") is not None and b.find(".//raBoolModel[@id='913']") is not None
+    for control in [('checkbox','3401','3402','3403'),('gauge','3404','3405','3407'),('checkbox','3408','3409','3410')]:
+        assert actual['68'].pop(pad+1)==control
+        assert b.find(f".//raAction[@id='{control[2]}']") is not None
+        kind = 'raGaugeModel' if control[0]=='gauge' else 'raBoolModel'
+        assert b.find(f".//{kind}[@id='{control[3]}']") is not None
     assert actual==expected, 'iDrive settings controls or order differ from upstream'
     assert b.find(".//hmiState[@id='40']").get('parentId')=='9071'
     assert b.find(".//hmiState[@id='68']/components/checkbox[@id='3920']").get('action')=='3921'
     assert b.find(".//terminalUI[@id='13']").get('parentId')=='9071'
-    assert {e.get('action') for e in b.iter('checkbox')}=={e.get('action') for e in a.iter('checkbox')}|{'3921','912','3931'}
+    assert {e.get('action') for e in b.iter('checkbox')}=={e.get('action') for e in a.iter('checkbox')}|{'3921','3931','3402','3409'}
  elif name=='slot/NbtAndroidAuto_ALL_Images.zip':
     data=(work/'res'/P(name).name).read_bytes()
     with zipfile.ZipFile(io.BytesIO(data)) as images:
@@ -108,7 +116,8 @@ for e in manifest['files']:
         if k!='ru.txt':assert a[k].items()<=b[k].items(),k
     assert b['ru.txt'].keys()==b['en-US.txt'].keys()
     assert b['ru.txt']['7930']=='ALAC по Wi-Fi (CarPlay, бета)'
-    assert b['ru.txt']['12911']=='Жесты карты на тачпаде (CarPlay, бета)'
+    for key in ('15401', '15408', *map(str, range(341,352))):
+        assert b['ru.txt'][key] and b['ru.txt'][key] != b['en-US.txt'][key]
     assert b['ru.txt']['8142']=='Настройки CarPlay / Android Auto'
     print('Russian TextDB:',len(b['ru.txt'])-1)
  elif name=='rt/carplay.oem-icon.png':assert orig==P('src/carplay/assets/bmw-carplay.png').read_bytes()

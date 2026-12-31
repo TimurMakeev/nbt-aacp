@@ -72,7 +72,7 @@ enum Flag { kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag
             kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
             kFlagNavPhone, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlagSessionLogs,
             kFlagResumeBack, kFlagPromptsMute, kFlagNavOff, kFlagSpeed, kFlag500mA, kFlagMini, kFlagCarGps,
-            kFlagWebServer, kFlagPushHome, kFlagPanelPage2, kFlagTouchpad, kFlagSshServer, kFlagMediaList, kFlagMapGestures, kFlagAlac, kFlagMenuHome, kFlags };
+            kFlagWebServer, kFlagPushHome, kFlagPanelPage2, kFlagTouchpad, kFlagSshServer, kFlagMediaList, kFlagAlac, kFlagMenuHome, kFlagTouchCursor, kFlagTouchTwo, kFlags };
 const char* const kFlagFile[kFlags]={"split800","hold-back-off","panel-at-start","decoder.panelsize","decoder.sw",
                                      "decoder.30fps","decoder.showfps","decoder.debuginteraction",
                                      "restore-source-off","decoder.altoverlay","carplay.rounded","maintain-bt-on",
@@ -80,7 +80,7 @@ const char* const kFlagFile[kFlags]={"split800","hold-back-off","panel-at-start"
                                      "voice-off","media-to-phone","session-logs","resume-back",
                                      "prompts-mute","cluster-nav-off","decoder.speedlimit","carplay.500ma",
                                      "mini-screen","car-gps-on","web-server","push-long-home",
-                                     "decoder.panelpage2","touchpad","ssh-server","multimedia-list.on","carplay.mapgestures","carplay.alac","menu-home"};
+                                     "decoder.panelpage2","touchpad","ssh-server","multimedia-list.on","carplay.alac","menu-home","touch-cursor","touch-two-fingers"};
 // the files "Reset values" removes besides kFlagFile: settings of older versions that nothing reads any more. Since
 // 2026-12-21 (owner: devices are chosen one by one, the cluster's options are automatic) also gate-on ("Connect
 // automatically"), wifi.off, wifi-onboard.on, bmw-to-fav8 (now bmw-app), hud-lanes, hud.on, hud-modern-3d,
@@ -92,12 +92,13 @@ const char* const kOldFlags[]={"anamorph","center800","classic","decoder.hw","st
                                "call-to-carplay","carplay.480","audio-resample","wifi-onboard.off",
                                "gate-on","wifi.off","wifi-onboard.on","bmw-to-fav8","hud-lanes","hud.on","hud-modern-3d",
                                "hud-top-mode","nav-street-name","decoder.screennav","wifi-aa","resume-back-off","speedlock-exempt",
-                               "decoder.novolume","decoder.volpill","multimedia-list.off"};
+                               "decoder.novolume","decoder.volpill","multimedia-list.off","carplay.mapgestures"};
 static inline void pkgPath(const char* name,char* out,size_t size) { snprintf(out,size,"%s%s%s",g_top,kPkgDir,name); }
 // a flag is its file; two of them say it in the file: decoder.panelsize "full" (the large overlay), decoder.speedlimit
 // "both" (the sign in the cluster and the HUD; any content counts as on, as its readers take it)
 static inline bool flagSet(Flag f) {
     char path[128];pkgPath(kFlagFile[f],path,sizeof(path));
+    if(f==kFlagTouchpad&&flagSet(kFlagTouchCursor))return false;   // one or the other: the cursor wins (nbt_knob)
     if(f!=kFlagLarge)return access(path,F_OK)==0;
     char b[16]={0};const int fd=open(path,O_RDONLY);
     if(fd<0)return false;
@@ -107,6 +108,9 @@ static inline bool flagSet(Flag f) {
 static inline void flagWrite(Flag f,bool on) {
     char path[128];pkgPath(kFlagFile[f],path,sizeof(path));
     if(!on){unlink(path);return;}
+    if(f==kFlagTouchpad||f==kFlagTouchCursor){   // the controller's pad: gestures or the cursor, ticking one unticks the other
+        char o[128];pkgPath(kFlagFile[f==kFlagTouchpad?kFlagTouchCursor:kFlagTouchpad],o,sizeof(o));unlink(o);
+    }
     const int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC,0644);
     if(fd<0)return;
     if(f==kFlagLarge&&write(fd,"full\n",5)!=5){}
@@ -122,7 +126,8 @@ const Box kBoxes[]={{3921,3922,kFlagMediaList,true},{712,793,kFlagBackOff,false}
                     {736,788,kFlagRounded,true},
                     {739,782,kFlagFavFirst,true},
                     {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{909,910,kFlagTouchpad,true},
-                    {912,913,kFlagMapGestures,true},{3931,3932,kFlagAlac,true},
+                    {3931,3932,kFlagAlac,true},
+                    {3402,3403,kFlagTouchCursor,true},{3409,3410,kFlagTouchTwo,true},
                     {1092,1093,kFlagSessionLogs,true},{1108,1109,kFlagResumeBack,true},
                     {1115,1116,kFlagPromptsMute,true},{1131,1132,kFlagNavOff,false},
                     {2601,2602,kFlag500mA,true},{3001,3002,kFlagCarGps,true},
@@ -140,9 +145,9 @@ const int kForwardCount=sizeof(kForwards)/sizeof(kForwards[0]);
 const unsigned kForwardList=4170, kForwardListModel=4171, kForwardListAction=4172;
 // rows greyed out while another flag is there (set) or not (!set): "Phone button shows Favourites first" while the
 // telephone is always kept (the CarPlay-only call mode only), "Show speed limit" while the directions are off, Dead
-// reckoning without the car's GPS
+// reckoning without the car's GPS, the touchpad's sensitivity and its two fingers without its cursor
 struct Greyed { unsigned checkbox; Flag flag; bool set; };
-const Greyed kGreyed[]={{845,kFlagBtOn,true},{4403,kFlagNavOff,true},{3100,kFlagCarGps,false},{4410,kFlagPromptsMute,true}};
+const Greyed kGreyed[]={{845,kFlagBtOn,true},{4403,kFlagNavOff,true},{3100,kFlagCarGps,false},{4410,kFlagPromptsMute,true},{3404,kFlagTouchCursor,false},{3408,kFlagTouchCursor,false}};
 const int kGreyedCount=sizeof(kGreyed)/sizeof(kGreyed[0]);
 // The rows with a value (owner 2026-12-21): a row shows its name and, in a box at the right, what is chosen ("Layout
 // [Full screen]"); its push opens a page with a list of the options, each a row of two lines (its name, and under it
@@ -256,6 +261,13 @@ const unsigned kDpiAction=1105, kDpiModel=1107, kDpiTextModel=1106, kDpiText=164
 const int kDpiMin=100, kDpiStep=10;
 const char* const kDpiBoot="/fs/ram3/nbt-aa-dpi-boot";
 const char* const kReconnectFile="/fs/ram3/nbt-aa-reconnect";   // native_service: end the session, connect again
+// "Touchpad sensitivity" (Interaction, user 2026-12-30): a gauge (component 3404) as the DPI's, only with "Touchpad moves a
+// cursor". raGaugeModel 3407: 0 .. 100 %, increment 10; raAction 3405; text model 3406 (texts 341 .. 351). The package file
+// touch-sensitivity, none for 50; nbt_knob reads it each time the picture is shown (PadCursor::speedOf)
+const char* const kPadValues[]={"0","10","20","30","40","50","60","70","80","90","100"};
+const Choice kPad={"touch-sensitivity","Touchpad sensitivity",11,5,0,0,false,kPadValues,0,0,0};
+const unsigned kPadAction=3405, kPadModel=3407, kPadTextModel=3406, kPadText=341;
+const int kPadMin=0, kPadStep=10;
 // a gauge's value to its step: clamped to the gauge, then the nearest step
 static inline int gaugeStep(int v,int min,int step,int n) {
     const int max=min+(n-1)*step;
@@ -370,6 +382,7 @@ static inline bool resetAll() {
     for(int c=0;c<kChoiceCount;++c){pkgPath(kChoices[c].file,path,sizeof(path));unlink(path);}
     pkgPath(kGain.file,path,sizeof(path));unlink(path);
     ramFile(kGainLive,false);
+    pkgPath(kPad.file,path,sizeof(path));unlink(path);
     pkgPath(kDuck.file,path,sizeof(path));unlink(path);
     const Choice dpi=dpiChoice();
     const int before=choiceGet(dpi);

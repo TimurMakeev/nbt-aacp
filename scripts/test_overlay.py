@@ -19,9 +19,9 @@ code = r'''
 #include <string.h>
 enum { W=37,H=19 };
 static uint8_t pixels[W*H], reference[W*H], tile[11*7];
-static struct { uint8_t *frame; int fw,fh,live,upload,dirty,box_in,vol_in,fps_in,notice_in; }
+static struct { uint8_t *frame; int fw,fh,live,upload,dirty,box_in,vol_in,fps_in,notice_in,cur_in; }
     g_sub = {pixels,W,H,1};
-''' + section('static void sub_put(', '/* the frame into the mixer') + r'''
+''' + section('static void sub_put(', '/* ---- the touchpad cursor') + r'''
 static int hide, g_notice_started, g_sub_failed, settings, drawn, volumes;
 static long long clock_ms=1000;
 static struct { int ok,pages,page,have; long long text_at; } g_panel;
@@ -39,7 +39,8 @@ static void box_put(void){g_sub.box_in=1;g_sub.upload=1;}
 static void sub_commit(void){if(g_sub.upload)clock_ms+=9;g_sub.upload=0;}
 static void notice_on_top(void){}
 static void vol_policy(long long now){volumes++;}
-static int palettes;
+static int palettes, cursors;
+static void cursor_policy(long long now){assert(++cursors==volumes && now==clock_ms);}
 static void vol_palette_sync(void){assert(++palettes==volumes);}
 ''' + section('static void panel_policy(void)\n{', '/* ---- the stability notice') + r'''
 int main(void){
@@ -61,7 +62,7 @@ int main(void){
     panel_policy();assert(drawn==1&&settings==1&&!g_sub.box_in);
     hide=0;panel_policy();assert(drawn==1 && g_sub.box_in && settings==1);
     assert(clock_ms==1009);
-    panel_policy();assert(drawn==1&&volumes==3&&palettes==3);
+    panel_policy();assert(drawn==1&&volumes==3&&palettes==3&&cursors==3);
     hide=1;panel_policy();assert(!g_sub.box_in);
     hide=0;panel_policy();assert(drawn==1&&!g_sub.box_in);
     g_win.shown=0;clock_ms+=1100;hide=0;panel_policy();

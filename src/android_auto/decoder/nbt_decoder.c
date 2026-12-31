@@ -1240,6 +1240,7 @@ static struct {
     int vol_in;   /* the volume popup is in the frame */
     int fps_in;   /* the frame rate overlay is in the frame */
     int notice_in;/* the stability notice is in the frame */
+    int cur_in;   /* the touchpad cursor is in the picture (cursor_policy; never kept in the frame) */
     int live;     /* the frame is in the mixer (uploaded, not aborted) */
     int upload;   /* the frame changed */
 } g_sub;
@@ -1267,6 +1268,7 @@ static int g_carplay = 1;   /* the last phone known (layout_poll): until one is,
 #define VAA_WHITE VOL_PALE
 #include "nbt_volume_aa.h"
 #include "../day_night.h"
+#include "../cursor_shm.h"
 
 /* g_vol_day: the popup shows this time in the car's day (vol_day, read as it comes into the picture); g_vol_palette:
  * whose colours the palette's entries 10..15 have now, 0 = g_vol_rgb, else the popup's (vol_palette_sync) */
@@ -1503,7 +1505,7 @@ static void panel_open(void)
     g_panel.ok = 0;
     g_panel.shown = 0;
     g_sub_live = g_sub_failed = 0;
-    g_sub.box_in = g_sub.vol_in = g_sub.fps_in = g_sub.notice_in = g_sub.live = g_sub.upload = 0;
+    g_sub.box_in = g_sub.vol_in = g_sub.fps_in = g_sub.notice_in = g_sub.cur_in = g_sub.live = g_sub.upload = 0;
     g_fps.on = 0;
     g_fps.at = 0;
     g_fps.value = -1;
@@ -1581,6 +1583,110 @@ static void sub_put(int x, int y, int w, int h, const uint8_t* src)
     g_sub.upload = 1;
 }
 
+/* ---- the touchpad cursor ("Touchpad moves a cursor", over Android Auto and CarPlay) ----
+ * nbt_knob moves it (knob/pad_cursor.hpp) and gives its place in shared memory (cursor_shm.h). A light translucent disc
+ * with a dark rim, smaller and denser while the knob is pushed, over everything else in the subpicture: laid into the
+ * frame only for the upload (sub_commit) and taken out again, so the other overlays never see it. The pad gives places
+ * every 80 ms: the cursor glides there. */
+enum { CUR_R = 21, CUR_SIZE = 2 * CUR_R + 1, CUR_STEP_MS = 30 };
+static struct {
+    volatile const uint32_t* word;
+    long long open_at, step_at;
+    uint32_t want;              /* the last word */
+    int x, y, look;             /* as drawn */
+    int was_x, was_y;           /* cursor_lay: where it is in the frame */
+    uint8_t under[CUR_SIZE * CUR_SIZE];
+} g_cur;
+static volatile int g_cur_moving;   /* the display thread repeats the picture faster */
+
+/* the cursor's pixel: alpha 0..15 and 0 (dark) .. 255 (light) */
+static int cursor_pixel(int col, int row, int look, int* light)
+{
+    const double r = look == NBT_CURSOR_PRESSED ? CUR_R - 5 : CUR_R - 0.5;
+    const double d = sqrt((double)((col - CUR_R) * (col - CUR_R) + (row - CUR_R) * (row - CUR_R)));
+    double out = r - d + 0.5;       /* how far inside, in pixels */
+    if (out <= 0)
+        return 0;
+    out = out > 1 ? 1 : out;
+    *light = d > r - 1.5 ? 0 : 255;
+    return (int)(out * (d > r - 1.5 ? 8 : d > r - 4 ? 12 : look == NBT_CURSOR_PRESSED ? 10 : 6) + 0.5);
+}
+
+/* into the frame (in), or what was there before back */
+static void cursor_lay(int in)
+{
+    if (!g_sub.cur_in)
+        return;
+    if (in) {
+        g_cur.was_x = g_cur.x - CUR_R;
+        g_cur.was_y = g_cur.y - CUR_R;
+    }
+    /* the box's steps go from its background to its text: the light end is the text's on a dark box */
+    const int dark_box = (299 * g_bg_r + 587 * g_bg_g + 114 * g_bg_b) / 1000 <= 128;
+    for (int row = 0; row < CUR_SIZE; ++row) {
+        const int fy = g_cur.was_y + row;
+        if (fy < 0 || fy >= g_sub.fh)
+            continue;
+        for (int col = 0; col < CUR_SIZE; ++col) {
+            const int fx = g_cur.was_x + col;
+            if (fx < 0 || fx >= g_sub.fw)
+                continue;
+            uint8_t* const p = g_sub.frame + (size_t)fy * g_sub.fw + fx;
+            uint8_t* const u = g_cur.under + row * CUR_SIZE + col;
+            if (!in) {
+                *p = *u;
+                continue;
+            }
+            *u = *p;
+            int light = 0;
+            const int a = cursor_pixel(col, row, g_cur.look, &light), b = *u >> 4, i = *u & 15;
+            if (!a)
+                continue;
+            const int top = SUB_BOX_FIRST + ((light != 0) == dark_box ? SUB_BOX_STEPS - 1 : 0);
+            if (!b)
+                *p = (uint8_t)(a << 4 | top);
+            else if (i >= SUB_BOX_FIRST && i < SUB_BOX_FIRST + SUB_BOX_STEPS) {   /* over the box: mixed */
+                const double fa = a / 15.0, ba = b / 15.0 * (1 - fa);
+                *p = (uint8_t)((int)((fa + ba) * 15 + 0.5) << 4 | (int)((top * fa + i * ba) / (fa + ba) + 0.5));
+            } else if (a >= 8)   /* over the popup or the notice: only its rim */
+                *p = (uint8_t)(15 << 4 | top);
+        }
+    }
+}
+
+/* every window policy round, last before the upload */
+static void cursor_policy(long long now)
+{
+    if (!g_cur.word && now >= g_cur.open_at) {
+        g_cur.open_at = now + 1000;
+        g_cur.word = nbt_cursor_open(0);
+    }
+    const uint32_t w = g_cur.word && g_win.shown == 1 ? *g_cur.word : 0;
+    const int look = nbt_cursor_look(w), x = nbt_cursor_x(w), y = nbt_cursor_y(w);
+    if (!look) {
+        if (g_sub.cur_in)
+            g_sub.upload = 1;
+        g_sub.cur_in = g_cur_moving = 0;
+        return;
+    }
+    if (g_sub.cur_in && w == g_cur.want && x == g_cur.x && y == g_cur.y) {
+        g_cur_moving = 0;
+        return;
+    }
+    if (g_sub.cur_in && look == g_cur.look && now - g_cur.step_at < CUR_STEP_MS)
+        return;
+    const int jump = !g_sub.cur_in || look == NBT_CURSOR_PRESSED;   /* a push: at once where the phone gets it */
+    const int dx = x - g_cur.x, dy = y - g_cur.y;
+    const int near = abs(dx) <= 2 && abs(dy) <= 2;
+    g_cur.x = jump || near ? x : g_cur.x + (dx * 3 + (dx > 0 ? 3 : -3)) / 5;
+    g_cur.y = jump || near ? y : g_cur.y + (dy * 3 + (dy > 0 ? 3 : -3)) / 5;
+    g_cur.look = look;
+    g_cur.want = w;
+    g_cur.step_at = now;
+    g_cur_moving = 1;
+    g_sub.cur_in = g_sub.upload = 1;
+}
+
 /* the frame into the mixer: uploaded while anything is in it (the first upload after an abort also puts it back into
  * the mixer), taken out of the mixer (SubPictureAbort) when nothing is */
 static void sub_commit(void)
@@ -1588,7 +1694,7 @@ static void sub_commit(void)
     if (!g_sub.upload)
         return;
     g_sub.upload = 0;
-    if (!g_sub.box_in && !g_sub.vol_in && !g_sub.fps_in && !g_sub.notice_in) {
+    if (!g_sub.box_in && !g_sub.vol_in && !g_sub.fps_in && !g_sub.notice_in && !g_sub.cur_in) {
         if (g_sub.live) {
             g_sub.live = g_sub_live = 0;
             const int nvl = nv_lock();
@@ -1599,11 +1705,13 @@ static void sub_commit(void)
         return;
     }
     const long long t0 = now_ms();
+    cursor_lay(1);
     /* shown from time 0 to the end of time: VideoRenderFrame blends it while start <= now <= end */
     const int nvl = nv_lock();
     const int r = ((nv_sub_frame_fn)nv_method(g_car.nv, NV_SUB_FRAME))(g_car.nv, g_car.stream, 0, g_sub.frame, 0,
                                                                        UINT64_MAX, 0);
     nv_unlock(nvl);
+    cursor_lay(0);
     const long long dt = now_ms() - t0;
     if (r < 0 || dt > 200)
         say("panel: SubPictureFrame 0x%08x after %lld ms", r, dt);
@@ -2194,46 +2302,9 @@ static void camera_track(int metres, long long now)
     g_camera.shown = 0;
 }
 
-#include "nbt_map_buttons.h"
-static struct MapTarget g_buttons;
-static int g_map_visible;
-
-/* Only the reader writes the target. Drop it on the first miss. */
-static void map_track(int pic, const unsigned char* pixels, int w, int h, long long now)
-{
-    struct MapTarget t = {0};
-    if (pic && map_buttons(pixels,w,h,&t)) {
-        t.at = now;
-        int stable = map_fresh(&g_buttons,now) && t.w==g_buttons.w && t.h==g_buttons.h &&
-                     abs(t.x-g_buttons.x)<=3 && abs(t.plus-g_buttons.plus)<=4 && abs(t.minus-g_buttons.minus)<=4;
-        g_buttons = t;
-        if (stable) {
-            int fd=open(MAP_TARGET ".new",O_WRONLY|O_CREAT|O_TRUNC,0644);
-            if (fd>=0) {
-                int n=write(fd,&t,sizeof(t));
-                if (!close(fd) && n==(int)sizeof(t) && !rename(MAP_TARGET ".new",MAP_TARGET)) {
-                    if (!g_map_visible) say("map: buttons %d at %d/%d (%dx%d)",t.x,t.plus,t.minus,w,h);
-                    g_map_visible=1;
-                    return;
-                }
-                unlink(MAP_TARGET ".new");
-            }
-        }
-    } else {
-        g_buttons.w=0;
-        g_buttons.at=0;
-    }
-    if (g_map_visible) {
-        unlink(MAP_TARGET);
-        say("map: buttons lost");
-        g_map_visible=0;
-    }
-}
-
 enum sn_work { SN_WORK_NONE = 0, SN_WORK_CPU = 1, SN_WORK_AU = 2, SN_WORK_HW = 3 };
 static struct {
     int on;                 /* decoder.screennav, CarPlay (settings_poll) */
-    int map, map_frame;     /* map gestures, and whether this job has a new frame */
     int sign;               /* decoder.speedlimit with the reader on (settings_poll) */
     uint8_t* uv;            /* with the sign: the picture's U then V (uv_cap bytes, zeroed when allocated) */
     size_t uv_cap;
@@ -2471,7 +2542,6 @@ static int sn_decode(void)
  * session right after CarPlay would show it for nbt_cluster's 15 s); the sign's chroma freed and its file removed */
 static void sn_off(void)
 {
-    if (!g_sn.map && g_buttons.at) map_track(0,0,0,0,0);
     if (!g_sn.on) {
         if (g_sn.showing) {
             if (!sn_other())
@@ -2479,8 +2549,6 @@ static void sn_off(void)
             g_sn.showing = 0;
             say("screen-nav: off, its arrow cleared");
         }
-    }
-    if (!g_sn.on && !g_sn.map) {
         if (g_sn.uv_raw) {
             free(g_sn.uv_raw);
             g_sn.uv_raw = 0;
@@ -2489,7 +2557,7 @@ static void sn_off(void)
         sn_hw_slot_clear(&g_sn.hw_slot, sn_av_unref);
     }
     if (!g_sn.sign && g_camera.last) camera_track(0,0);
-    if (!g_sn.sign && !g_sn.map && g_sn.uv) {
+    if (!g_sn.sign && g_sn.uv) {
         free(g_sn.uv);
         g_sn.uv = 0;
         g_sn.uv_cap = 0;
@@ -2678,7 +2746,6 @@ static void* sn_thread(void* arg)
         g_sn.in_flight = 1;
         const int card = 0;   /* Waze's turn card: the AltScreen's now (nbt_carplay, cp_alt.c, 2026-12-19) */
         const int sign = g_sn.sign;
-        const int map = g_sn.map && (g_sn.work==SN_WORK_HW || g_sn.map_frame);
         const enum sn_work work = g_sn.work;
         if (g_sn.rb_reset_streak) {
             rb_st.fail_streak = 0;
@@ -2714,8 +2781,7 @@ static void* sn_thread(void* arg)
          * routes only look for the dashboard's camera card. */
         const int waze = sign && sn_waze_guiding();
         const int camera = sign && !waze && sn_other();
-        const int visible = map && g_win.shown==1 && !g_win.behind && access(HIDDEN_FILE,F_OK)!=0;
-        const int other = 0, need = waze || camera || visible;
+        const int other = 0, need = waze || camera;
         if (!need)
             prev_sig.valid = 0;
         int pic = 0, got_chroma = 0;
@@ -2743,9 +2809,6 @@ static void* sn_thread(void* arg)
             pic = need;
             got_chroma = pic && sign && g_sn.uv != 0;
         }
-        if (map)
-            map_track(visible && pic && g_win.shown==1 && !g_win.behind,
-                      g_sn.y,g_sn.w,g_sn.h,now_ms());
         if (camera || g_camera.last)
             camera_track(camera && pic ? yc_read(g_sn.y,g_sn.w,g_sn.w,g_sn.h) : 0, now_ms());
         if (waze && pic && got_chroma && g_sn.uv) {
@@ -2856,9 +2919,6 @@ static void* sn_thread(void* arg)
         g_sn.gap = sn_gap_ms((waze && g_sli.hits == 1 && g_sli.cand != g_sli.limit) ||
                              (camera && g_camera.last && !g_camera.shown), work == SN_WORK_AU && g_sn.gap,
                              sn_readback_active());   /* still busy: uv and g_sli are the thread's */
-        /* The normal non-readback interval is longer than a valid target.
-         * Never request extra keyframes just for gestures. */
-        if (map && g_sn.gap>500) g_sn.gap=500;
         if (!g_sn.gap)
             close(open("/fs/ram3/nbt-aa-native/reader.key", O_WRONLY | O_CREAT, 0644));   /* nbt_carplay's cp_screen */
         pthread_mutex_lock(&g_sn.lock);
@@ -2883,7 +2943,7 @@ static void* sn_thread(void* arg)
 static void sn_post_hw(const AVFrame* f)
 {
     const long long now = now_ms();
-    if ((!g_sn.sign && !g_sn.map) || now - g_sn.at < g_sn.gap || g_sn.thread < 0)
+    if (!g_sn.sign || now - g_sn.at < g_sn.gap || g_sn.thread < 0)
         return;
     const int handle = (int)(intptr_t)f->data[3];
     if (handle < 1 || handle > HW_HANDLES || !g_hw.surf[handle])
@@ -2927,7 +2987,7 @@ static void sn_post(const AVFrame* f, const uint8_t* au, size_t n)
 {
     const long long now = now_ms();
     const int fresh = f || au;
-    if ((!g_sn.sign && !(fresh && g_sn.map)) || now - g_sn.at < (fresh || g_sn.gap > 1000 ? g_sn.gap : 1000) ||
+    if (!g_sn.sign || now - g_sn.at < (fresh || g_sn.gap > 1000 ? g_sn.gap : 1000) ||
         (fresh ? g_sn.thread < 0 : g_sn.thread <= 0) ||
         (!fresh && (now - g_win.last_picture > 60000 || g_hw.active || g_sn.dec || g_win.shown != 1)))
         return;   /* --hw: key frames or surface frames arrive on their own, and re-reading g_sn.y would agree with
@@ -2945,12 +3005,11 @@ static void sn_post(const AVFrame* f, const uint8_t* au, size_t n)
         g_sn.y_cap = (g_sn.y = (uint8_t*)malloc(need)) ? need : 0;
     }
     if (!g_sn.busy && g_sn.y) {
-        if ((g_sn.sign || g_sn.map) && g_sn.uv_cap < g_sn.y_cap / 2) {   /* zeroed: an old luma read again has no red */
+        if (g_sn.sign && g_sn.uv_cap < g_sn.y_cap / 2) {   /* zeroed: an old luma read again has no red */
             free(g_sn.uv);
             g_sn.uv_cap = (g_sn.uv = (uint8_t*)calloc(g_sn.y_cap / 2, 1)) ? g_sn.y_cap / 2 : 0;
         }
         g_sn.au_n = 0;
-        g_sn.map_frame = fresh;
         if (f) {
             sn_luma(f);
             g_sn.work = SN_WORK_CPU;
@@ -3003,13 +3062,10 @@ static void settings_poll(long long now)
     }
     if (sign != g_sn.sign)
         say("speed limit sign %s", sign ? "on" : "off");
-    const int map = g_carplay && access(MAP_OPTION,F_OK)==0 && access(MAP_SESSION,F_OK)==0;
-    if (map != g_sn.map) say("map: reader %s",map ? "on" : "off");
-    sn_readback_poll(sign || map);
+    sn_readback_poll(sign);
     g_sn.sign = sign;
     g_sn.on = sn_on;
     pthread_mutex_lock(&g_sn.lock);
-    g_sn.map = map;
     if (!g_sn.busy)
         sn_off();
     pthread_mutex_unlock(&g_sn.lock);
@@ -3043,7 +3099,7 @@ static void panel_policy(void)
         return;
     if (g_sub_failed) {   /* the picture first: nothing more in it for the rest of this program */
         say("panel: VideoRenderFrame failed with the subpicture in the picture, box, volume and notice off");
-        g_sub.box_in = g_sub.vol_in = g_sub.fps_in = g_sub.notice_in = 0;
+        g_sub.box_in = g_sub.vol_in = g_sub.fps_in = g_sub.notice_in = g_sub.cur_in = 0;
         g_sub.upload = 1;
         sub_commit();
         g_panel.ok = 0;
@@ -3079,6 +3135,7 @@ static void panel_policy(void)
     }
     vol_policy(now);
     vol_palette_sync();
+    cursor_policy(now);
     sub_commit();
 }
 
@@ -3413,7 +3470,7 @@ static void* display_thread(void* arg)
             /* on the clock g_box.posted waits on (main()): the car sets its calendar clock while it runs, and a
              * wait against that one ends far too early or, after a step back, that much too late: no repeats then,
              * and the car fades a window that gets no picture */
-            const long wait_ms = !phone ? NOTICE_REPEAT_MS : !beat ? g_opt.repeat_ms : left > 0 ? (long)left : 0;
+            const long wait_ms = !phone ? NOTICE_REPEAT_MS : !beat ? (g_cur_moving && g_opt.repeat_ms > CUR_STEP_MS ? CUR_STEP_MS : g_opt.repeat_ms) : left > 0 ? (long)left : 0;
             struct timespec until;
             clock_gettime(g_wait_clock, &until);
             until.tv_nsec += wait_ms % 1000 * 1000000;

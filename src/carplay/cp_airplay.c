@@ -30,7 +30,6 @@
 #include <time.h>
 #include <unistd.h>
 #include "cp.h"
-#include "../map_state.h"
 #include "cp_bplist.h"
 #include "cp_clock.h"
 #include "cp_crypto.h"
@@ -225,7 +224,6 @@ struct cipher {
 };
 
 struct session {
-    long long map_started; /* latched at connection, before /info */
     int s;
     struct net_addr peer;
     /* pair-setup */
@@ -473,6 +471,16 @@ static const unsigned char PHONE_DESCRIPTOR[] = {
     0x09, 0x26, 0x09, 0x2f, 0x09, 0xb0, 0x09, 0xb1, 0x09, 0xb2, 0x09, 0xb3, 0x09, 0xb4, 0x09, 0xb5, 0x09, 0xb6,
     0x09, 0xb7, 0x09, 0xb8, 0x09, 0xb9, 0x09, 0xba, 0x09, 0xbb, 0x05, 0x07, 0x09, 0x2a, 0x75, 0x08, 0x95, 0x01,
     0x81, 0x00, 0xc0};
+
+/* the touchpad's cursor as a touch screen for two fingers, each {index, touching (1 bit), 7 bits, x, y (16 bits, little
+ * endian)}: 6 bytes a finger. The layout and the display features / primary input next to a knob are LIVI's (GPL-3.0,
+ * github.com/f-io/LIVI, livi-cp hid.rs and info.rs). Without the index iOS takes both fingers for one
+ * (luka-dev/mib2q-carplay-rgi, pinch.c) */
+#define TOUCH_FINGER \
+    0x05, 0x0d, 0x09, 0x22, 0xa1, 0x02, 0x09, 0x38, 0x75, 0x08, 0x95, 0x01, 0x81, 0x02, 0x15, 0x00, 0x25, 0x01, 0x09, \
+    0x33, 0x75, 0x01, 0x95, 0x01, 0x81, 0x02, 0x95, 0x07, 0x81, 0x03, 0x05, 0x01, 0x26, 0xff, 0x04, 0x09, 0x30, 0x75, \
+    0x10, 0x95, 0x01, 0x81, 0x02, 0x26, 0xdf, 0x01, 0x09, 0x31, 0x81, 0x02, 0xc0   /* x 0..1279, y 0..479 */
+static const unsigned char TOUCH_DESCRIPTOR[] = {0x05, 0x0d, 0x09, 0x04, 0xa1, 0x01, TOUCH_FINGER, TOUCH_FINGER, 0xc0};
 
 static struct bp* resource(int id)
 {
@@ -901,10 +909,10 @@ static struct bp* info_plist(const struct session* s)
     bp_set(disp, "heightPixelsMax", bp_int(g_opt.height));
     bp_set(disp, "widthPhysical", bp_int(g_opt.width_mm));
     bp_set(disp, "heightPhysical", bp_int(g_opt.height_mm));
-    /* Preserve knob-only negotiation unless Interaction explicitly enables touch. */
-    const int touch = s && s->map_started;
-    bp_set(disp, "features", bp_int(touch ? 0x0a : 0x02));
-    bp_set(disp, "primaryInputDevice", bp_int(touch ? 1 : 3));
+    /* features: knobs (0x02), no touch unless the touchpad has its cursor; primary input: the knob (3; 1 = touch screen, 2 = touch pad: a guess from
+     * Apple's AirPlay constants, xcertplay only uses 1) */
+    bp_set(disp, "features", bp_int(g_opt.touch ? 0x0a : 0x02));   /* 0x08: a touch screen too (g_opt.touch) */
+    bp_set(disp, "primaryInputDevice", bp_int(3));
     /* the initial UI and map appearance: automatic (0), so the iPhone follows setNightMode (see airplay_night_poll);
      * the keys ChairPlay (GPL-3.0, upstream docs/TANG21_APPEARANCE.md: car-tested there, CarPlay followed the head
      * unit's light / dark only once these were declared) sends, written here again */
@@ -949,20 +957,12 @@ static struct bp* info_plist(const struct session* s)
         alt_display(displays);
     say("airplay: /info AltScreen (turn card for the cluster): %s", g_alt ? "1280x200 declared" : "not declared");
     list = bp_set(d, "hidDevices", bp_array());
+    if (g_opt.touch)
+        bp_add(list, hid_device(HID_TOUCH, "BMW Touchpad Cursor", TOUCH_DESCRIPTOR, sizeof(TOUCH_DESCRIPTOR)));
     bp_add(list, hid_device(HID_KNOB, "BMW iDrive Controller", KNOB_DESCRIPTOR, sizeof(KNOB_DESCRIPTOR)));
     bp_add(list, hid_device(HID_MEDIA, "BMW Media Keys", MEDIA_DESCRIPTOR, sizeof(MEDIA_DESCRIPTOR)));
     bp_add(list, hid_device(HID_PHONE, "BMW Telephony", PHONE_DESCRIPTOR, sizeof(PHONE_DESCRIPTOR)));
-    if (touch) {
-        const int x=g_opt.width-1, y=g_opt.height-1;
-        /* Digitizers / Touch Screen, one finger: tip switch, padding, LE16 X/Y. */
-        const unsigned char desc[]={
-            0x05,0x0d,0x09,0x04,0xa1,1,0x09,0x22,0xa1,2,
-            0x09,0x42,0x15,0,0x25,1,0x75,1,0x95,1,0x81,2,
-            0x75,7,0x95,1,0x81,3,0x05,1,0x75,16,0x95,1,
-            0x09,0x30,0x26,x,x>>8,0x81,2,0x09,0x31,0x26,y,y>>8,0x81,2,0xc0,0xc0
-        };
-        bp_add(list,hid_device(HID_MAP,"BMW Map Touch",desc,sizeof(desc)));
-    }
+    say("airplay: /info input: knob%s", g_opt.touch ? " and touch screen (the touchpad's cursor)" : "");
     oem_icon(d);
     return d;
 }
@@ -1161,10 +1161,6 @@ static void pair_verify(struct session* s, const struct request* q, struct respo
         pthread_mutex_lock(&g_m);
         g_cur = s;             /* the current session from now on (see g_cur) */
         pthread_mutex_unlock(&g_m);
-        if (s->map_started) {
-            flag_set(MAP_SESSION,0);
-            say("map: touch HID enabled for this session");
-        } else unlink(MAP_SESSION);
         flag_set(SESSION_FLAG, 0);
         tlv_byte(out, &at, T_STATE, 4);
         say("airplay: pair-verify done: iPhone %s, control connection encrypted from now on", id);
@@ -1518,14 +1514,6 @@ int airplay_event_backlog(void)
         r = (int)(g_cur->ev_cseq - g_cur->ev_answered);
     pthread_mutex_unlock(&g_m);
     return r;
-}
-
-long long airplay_map_session(void)
-{
-    pthread_mutex_lock(&g_m);
-    long long id = g_cur && g_cur->ev_s>=0 ? g_cur->map_started : 0;
-    pthread_mutex_unlock(&g_m);
-    return id;
 }
 
 int airplay_connected(void)
@@ -2343,7 +2331,6 @@ static void session_end(struct session* s)
         g_cur = 0;
     pthread_mutex_unlock(&g_m);
     if (current) {   /* only the session they belong to ends them (see g_cur) */
-        if (s->map_started) unlink(MAP_SESSION);
         mic_stop();
         screen_close();
         alt_close();
@@ -2461,7 +2448,6 @@ static void* listen_thread(void* arg)
             net_close(c);
             continue;
         }
-        if (!access(MAP_OPTION,F_OK)) s->map_started=ms_now();
         s->s = c;
         s->peer = peer;
         s->ev_listen = s->ev_s = s->ntp_s = s->keepalive_s = -1;

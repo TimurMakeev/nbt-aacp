@@ -36,7 +36,7 @@ iDrive and the web interface share the same saved preference. Resetting settings
 
 - **iDrive controls.** Revised menu labels, selection marks and individual checkboxes show which controller buttons are forwarded to the phone.
 - **BMW icon.** Select the updated BMW icon in CarPlay to return to iDrive.
-- **iDrive Touch.** Optional map gestures for CarPlay are experimental and off by default.
+- **iDrive Touch.** Enable **Settings → Interaction → Touchpad moves a cursor** in full-screen CarPlay or Android Auto. Reconnect the iPhone or reopen Android Auto. Tap to select, slide two fingers to scroll and pinch to zoom. This replaces the old CarPlay map gesture option and is off by default.
 - **Language.** Russian translations cover iDrive menus, cluster lists, the installer and the web interface. The web interface has its own language selector.
 
 ### Music over wireless CarPlay

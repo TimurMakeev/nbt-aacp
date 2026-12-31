@@ -265,6 +265,12 @@ for texts, prefix in ((ENGLISH, 'Audio gain'), (GERMAN, 'Lautstaerke')):
     for i in range(17):
         db = -24 + 3 * i
         texts[GAIN_FIRST + i] = '%s: %s dB' % (prefix, '0' if db == 0 else '%+d' % db)
+# "Touchpad sensitivity" (Interaction, user 2026-12-30): the gauge's text by its value, 0 .. 100 % in steps of 10
+# (aa_entry_plugin.cpp kPad: PAD_FIRST + step; 341 .. 351, 346 = 50 %)
+PAD_FIRST = 341
+for texts, name in ((ENGLISH, 'Touchpad sensitivity'), (GERMAN, 'Touchpad-Empfindlichkeit'), (RUSSIAN, 'Чувствительность тачпада')):
+    for i in range(11):
+        texts[PAD_FIRST + i] = '%s: %d %%' % (name, 10 * i)
 # "Music volume during navigation" (Navigation): the gauge's text by its value, 0 .. 100 % in 5 % steps
 # (aa_entry_plugin.cpp kDuck: DUCK_FIRST + step; 320 .. 340, 325 = 25 %)
 DUCK_FIRST = 320
