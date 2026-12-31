@@ -34,5 +34,27 @@ int main(){
     check("no coding from the car, iDrive's zeros",codingRow(none,zeros),-1);
     CodingRow stack ={0x9b3ffc8,0x7f3d2a0,0x1f0c,0,0,0,0x80,0x2c,0x0804,0x7f3d2e8,1,0x7f3d2c0,0x54,0x0805};
     check("the name's address on a stack",codingRow(stack,b),-1);
+
+    // the driver's side (block 0x3004 as in 3D1407's table)
+    CodingRow au   ={0,1,0x3004,3,3,0,0xfe,1,0,2657,1,1,80,0};
+    CodingRow jp   ={0,1,0x3004,3,3,0,0xfe,5,0,2661,1,1,80,0};
+    CodingRow hk   ={0,1,0x3004,3,3,0,0xfe,8,0,2666,1,1,80,0};
+    CodingRow mpg  ={0,1,0x3004,8,8,0,0xc0,1,0,2748,1,1,80,0};
+#define SIDE() (int)codedRightHand(codingRow(au,b),codingRow(jp,b),codingRow(hk,b),codingRow(mpg,b))
+    b[3]=10<<1;b[8]=0x3f;   // ece, every other bit of the units' byte set
+    check("ece with litres: not known",SIDE(),0);
+    b[8]=1<<6;
+    check("ece with UK gallons: right",SIDE(),1);
+    b[8]=2<<6;b[3]=11<<1;
+    check("us: not known",SIDE(),0);
+    b[8]=0;b[3]=1<<1;
+    check("australia: right",SIDE(),1);
+    b[3]=(5<<1)|1;
+    check("japan, the byte's other bit set: right",SIDE(),1);
+    b[3]=8<<1;b[8]=3<<6;
+    check("hong kong: right",SIDE(),1);
+    b[3]=6<<1;
+    check("china: not known",SIDE(),0);
+    check("no answer from the coding: not known",(int)codedRightHand(-1,-1,-1,-1),0);
     return fails!=0;
 }

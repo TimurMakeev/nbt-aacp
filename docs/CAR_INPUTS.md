@@ -10,11 +10,13 @@ the car: `%CAR% "cat > /path" < localfile`; from the car: `%CAR% "cat /path" > l
 
 ## drive-side-source
 
-**Unknown:** where the car keeps whether it is left- or right-hand drive (vehicle order, coding, a MOST or DSI
-property). CarPlay's dock and Android Auto's rail go to the driver's side, and nbt_decoder keeps its overlays clear of
-them. Until it is known, native_service takes the side from `NBT_DRIVE_SIDE`, then the package file `drive-side`
-(`left` / `right`), then `/fs/ram3/nbt-aa-drive-side-car` (nothing writes it yet), else left
-(`nbt_native_service.c`, `drive_side()`). A right-hand drive car works today with the package file.
+**Partly known:** iDrive's coding has no parameter for left- or right-hand drive, but it has the country. aa_entry_plugin
+writes `right` to `/fs/ram3/nbt-aa-drive-side-car` when the car is coded for Australia, Japan, Hong Kong or UK gallons
+(host, not tried in a car). Other right-hand drive countries (Ireland, South Africa, New Zealand if it is not coded as
+Australia) look like the rest of Europe there and stay left: they set "Driver side" by hand. CarPlay's dock and Android
+Auto's rail go to the driver's side, and nbt_decoder keeps its overlays clear of them. native_service takes the side from
+`NBT_DRIVE_SIDE`, then the package file `drive-side` (`left` / `right`), then the file above, else left
+(`nbt_native_service.c`, `drive_side()`).
 
 **In the car:**
 
@@ -22,9 +24,9 @@ them. Until it is known, native_service takes the side from `NBT_DRIVE_SIDE`, th
 ```
 %CAR% "cat /fs/ram3/nbt-aa-drive-side"
 ```
-2. The same in its log:
+2. The same in its log, and what the coding said:
 ```
-%CAR% "grep 'driving side' /fs/ram3/nbt-aa-native/native.log"
+%CAR% "grep 'driving side' /fs/ram3/nbt-aa-native/native.log; grep 'driver side' /fs/ram3/nbt-aa-plugin.log"
 ```
 3. Which of the car's own programs name a driving side (a search, not a known source; each line is a file that
    contains the word):

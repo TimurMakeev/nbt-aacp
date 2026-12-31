@@ -482,7 +482,7 @@ full-speed link, a read that times out staying with the stack, odd completion st
   Unticked, nothing is added, as before. CarPlay only: Android Auto's service discovery here has no such field.
 - `rightHandDrive` in /info follows the car's driving side (2026-12-03, not car-tested; before, always false): the
   dock goes to the driver's side. native_service decides the side before every session (`NBT_DRIVE_SIDE`, the package
-  file `drive-side` with `left` / `right`, the car once its source is known, else left: see
+  file `drive-side` with `left` / `right`, the car where its coding tells, else left: see
   [CAR_INPUTS.md](CAR_INPUTS.md#drive-side-source)) and passes it as `NBT_DRIVE_SIDE`; the CarPlay log's `/info` line
   says which.
 - AirPlay's timing clock (the NTP-like time in the timing answers and `/feedback`) runs on `CLOCK_MONOTONIC`, started

@@ -182,8 +182,8 @@ The phone's playing / paused state comes from the session: a small NBT-AAD core 
   installer's diagnostic zip.
 - **Driving side (2026-12-03, not car-tested):** CarPlay's dock and Android Auto's rail go to the driver's side.
   native_service decides it before every session: `NBT_DRIVE_SIDE=left|right` in its environment, the package file
-  `drive-side` (`left` / `right`), the car (`/fs/ram3/nbt-aa-drive-side-car`, nothing writes it yet: where the car keeps
-  it is still to be found, [CAR_INPUTS.md](CAR_INPUTS.md#drive-side-source)), else left, logged as `[native] driving
+  `drive-side` (`left` / `right`), the car (`/fs/ram3/nbt-aa-drive-side-car`, written by aa_entry_plugin as `right`
+  for a car coded for the UK, Australia, Japan or Hong Kong, [CAR_INPUTS.md](CAR_INPUTS.md#drive-side-source)), else left, logged as `[native] driving
   side`. It goes to nbt_carplay (`/info` `rightHandDrive`), to the Android Auto core (service discovery field 6, the
   driver's position, core patch `nbt-aad-sdr_builder-driver-position.patch`, `NBT_DRIVER_POSITION`; the session log
   says `[SDR] driver position`) and to `/fs/ram3/nbt-aa-drive-side` for nbt_decoder's overlays.
@@ -283,7 +283,7 @@ Sound, Interaction, Navigation, System: the [README](../README.en.md#settings) h
 | Features > Resume playback when connected | `resume-off` when unticked | ticked | nbt_knob, at each session start: the car's source goes to CarPlay's / Android Auto's and the phone plays, as "Play audio from ..." does (never a pause); not while a call is up |
 | Features > Hold voice button for Siri / Android assistant | `voice-off` when unticked | ticked | nbt_knob, each long press of the steering wheel's voice button: unticked, the long press stays with iDrive's voice control |
 | Features > Audio gain: -24 .. +24 dB (a gauge since 2026-12-08: press, turn to hear changes in real time via `changeAction` 1111, press again or BACK to commit; its text updates live) | `audio-gain` = the dB (none: 0 dB); `/fs/ram3/nbt-aa-gain` while scrolling | 0 dB | Android Auto's `aa_media_out` (thread) and nbt_carplay's `cp_audio` (watch thread): polls `/fs/ram3/nbt-aa-gain` every 50 ms for real-time preview while scrolling (falling back to flash `audio-gain` every 1 s). The mixed output (media and prompts, not calls) uses pure linear scaling below/at 0 dB (bit for bit at 0 dB since 2026-12-13) and a stereo-linked 2-band LR2 (250 Hz) loudness maximizer above 0 dB (2:1 per-band compression + smooth tanh saturation + -0.34 dBFS ceiling, 20 ms gain smoothing) so every +3 dB step audibly boosts mastered music without bass-on-vocal intermodulation or clipping |
-| Compatibility > Driver side: Automatic / Left / Right | `drive-side` = `left` / `right` (none: Automatic) | Automatic | native_service before every session (CarPlay's dock, Android Auto's rail, the overlays); Automatic = left until the car's driving side is known (CAR-INPUT drive-side-source) |
+| Compatibility > Driver side: Automatic / Left / Right | `drive-side` = `left` / `right` (none: Automatic) | Automatic | native_service before every session (CarPlay's dock, Android Auto's rail, the overlays); Automatic = right in a car coded for the UK, Australia, Japan or Hong Kong, else left (CAR-INPUT drive-side-source) |
 | Features > Color scheme: Automatic / Day / Night | `color-scheme` = `day` / `night` (none: Automatic, by the headlights) | Automatic | Android Auto's session (night mode, every second); nbt_carplay (`setNightMode`, every second) |
 | Settings > Display Trip / Vehicle overlay | `panel-at-start` | unticked | nbt_decoder, every session start; the plugin also shows / hides it at once (`/fs/ram3/nbt-aa-panel-off`) |
 | Features > Use entire display width for CarPlay / Android Auto * | `split800` when unticked | ticked | boot.sh |

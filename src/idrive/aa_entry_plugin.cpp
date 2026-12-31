@@ -4318,6 +4318,8 @@ static int oeCoded(const OeMap* m,int n,const char* value){
 // A car coded without a camera and without a parking display shows nothing in reverse: nbt_decoder then leaves the
 // picture on (discussion 266, a MINI F56: black for 1 s at every R). Not known: as in a car that has them.
 // And which cluster iDrive's navigation draws for (KOMBI_AUFLOESUNG, it does not ask the cluster): nbt_cluster follows it.
+// And a country that drives on the left: "Driver side: Automatic" (native_service) puts CarPlay's dock on the right then
+// (discussion 140).
 static void codingLocked(const OeMap* m,int n){
     static bool known=false;   // the search for iDrive's home application is repeated until it is there
     if(known)return;
@@ -4329,6 +4331,12 @@ static void codingLocked(const OeMap* m,int n){
     plog(msg,0);
     if(cam==1&&rv==1&&pdc==1)touch("/fs/ram3/nbt-aa-no-reverse-view");
     if(k6wa==1)touch("/fs/ram3/nbt-aa-kombi-6wa");
+    const int au=oeCoded(m,n,"va_COUNTRY_australien"),jp=oeCoded(m,n,"va_COUNTRY_japan"),hk=oeCoded(m,n,"va_COUNTRY_hongkong"),
+              mpg=oeCoded(m,n,"va_VERBRAUCH_mpg_uk");
+    const bool right=codedRightHand(au,jp,hk,mpg);
+    snprintf(msg,sizeof msg,"coding: Australia %d, Japan %d, Hong Kong %d, UK gallons %d: driver side %s",au,jp,hk,mpg,right?"right":"not known");
+    plog(msg,0);
+    if(right){const int fd=open("/fs/ram3/nbt-aa-drive-side-car",O_WRONLY|O_CREAT|O_TRUNC,0644);if(fd>=0){if(write(fd,"right\n",6)<0){}close(fd);}}
 }
 static void lumTryHook(){
     pthread_mutex_lock(&g_oeMu);

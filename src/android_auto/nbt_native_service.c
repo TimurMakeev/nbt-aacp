@@ -1089,8 +1089,8 @@ static int decoder_ready(Child* ndec, char** ndargv, unsigned session)
  *   NBT_DRIVE_SIDE=left|right in native_service's own environment (by hand), the package file drive-side ("left" /
  *   "right", a lasting override), DRIVE_SIDE_CAR ("left" / "right", written by whatever reads it from the car), else
  *   left with a log line.
- * CAR-INPUT(drive-side-source): where the car keeps its driving side is not known yet (vehicle order, coding, a MOST
- * or DSI property: docs/CAR_INPUTS.md), so nothing writes DRIVE_SIDE_CAR yet. The result goes to the children:
+ * DRIVE_SIDE_CAR comes from aa_entry_plugin, and only as "right": iDrive's coding has no driving side, but it says
+ * Australia, Japan, Hong Kong or UK gallons (docs/CAR_INPUTS.md, drive-side-source). The result goes to the children:
  * NBT_DRIVE_SIDE for nbt_carplay (/info rightHandDrive), NBT_DRIVER_POSITION 0 / 1 for the Android Auto core (service
  * discovery field 6, patches/nbt-aad-sdr_builder-driver-position.patch); and to DRIVE_SIDE_FILE ("left" or "right",
  * then "from=..."), where nbt_decoder places its overlays clear of the bar. */

@@ -27,4 +27,11 @@ inline int codingRow(const CodingRow& r,const unsigned char* data){
     return (v&m)==r.value;
 }
 
+// iDrive's coding has no parameter for the driver's side, but it has the country: Australia, Japan, Hong Kong, and miles per
+// UK gallon (COUNTRY has no value of its own for the UK, it is one of "ece"). Each is codingRow's answer for that value.
+// false: not known, no "left": Ireland or South Africa are "ece" with litres
+inline bool codedRightHand(int australia,int japan,int hongkong,int mpgUk){
+    return australia==1||japan==1||hongkong==1||mpgUk==1;
+}
+
 #endif

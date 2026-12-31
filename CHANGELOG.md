@@ -293,6 +293,9 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 - **The picture shows outside Park, with nothing to set.** iDrive asks BMW's own code which apps to leave out of the speed lock,
   and ours gets a yes there now. The checkbox "Bypass AU/HK app speed-lock" of the pre-releases is gone (valinet's idea; first
   done by Metsavend, #321, and driven for about an hour by jacksonattwood, discussion 320): host.
+- **"Driver side: Automatic" puts CarPlay's dock and Android Auto's bar on the right** in cars coded for the UK, Australia,
+  Japan or Hong Kong; it was always the left. Other right-hand drive cars still set it by hand (found by dontpannic88,
+  discussion 140): host.
 
 ### Installer and web page
 
