@@ -20,6 +20,7 @@ inline Row forward(unsigned index,bool ru) {
     case settings::kFlagMediaPhone: return Row("MEDIA",ru?"Музыка":"Music");
     case settings::kFlagTelCp: return Row("TEL",ru?"Набор номера":"Dialler");
     case settings::kFlagNavPhone: return Row("NAV",ru?"Навигация":"Navigation");
+    case settings::kFlagMenuHome: return Row("MENU",ru?"Главный экран":"Home screen");
     case settings::kFlagPushHome: return Row(ru?"Удержание шайбы":"Long press",ru?"Главный экран":"Home screen");
     default: return Row(settings::kForwards[index].title,settings::kForwards[index].about);
     }

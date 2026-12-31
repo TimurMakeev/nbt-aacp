@@ -8,10 +8,10 @@ out=kit/'payload'
 sha=lambda b:hashlib.sha256(b).hexdigest()
 manifest=json.loads((stock/'manifest.json').read_text())
 # Actions test builds omit the run number in the stock manifest.
-assert manifest['version']=='2026.12.29-3e3d2b7f+CLEAN'
+assert manifest['version']=='2026.12.31-d3da94f3+CLEAN'
 manifest['version']=VERSION
 out.mkdir(parents=True,exist_ok=True)
-for name in ['nbt_aa_installer.py','test_installer_guard.py']:shutil.copyfile(P('installer')/name,kit/name)
+for name in ['nbt_aa_installer.py','nbt_ssh_unlock.py','NOTICE.md','test_installer_guard.py']:shutil.copyfile(P('installer')/name,kit/name)
 def remote(b):
  assert b[-8:]==b'NBTPACK1'
  n=int(b[-16:-8],16)
@@ -43,7 +43,7 @@ if camera_cluster:
 for binary in ['nbt_knob','nbt_carplay','nbt_decoder','nbt_remote','libNbtAndroidAutoMain.so']:
  assert b'carplay.mapgestures' in (programs/binary).read_bytes(), binary
 service=(programs/'native_service').read_bytes()
-assert service.startswith(b'\x7fELF') and b' usb -vvv\0' in service and b' usb -v\0' not in service
+assert service.startswith(b'\x7fELF') and b' usb -vvv -b %d -d %d\0' in service
 # Ensure both the UI and AirPlay negotiation were built with the optional codec.
 for binary in ('nbt_carplay', 'nbt_remote', 'libNbtAndroidAutoMain.so'):
  assert b'carplay.alac' in (programs/binary).read_bytes(), binary

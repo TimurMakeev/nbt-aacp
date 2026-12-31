@@ -141,8 +141,13 @@ def jobs(out):
     for group, key in [('mbedcrypto','CRYPTO'),('mbedtls','TLS'),('mbedx509','X509')]:
         for obj in q.makefile_list(make,'OBJS_'+key) + (extra if key == 'CRYPTO' else []):
             yield group, ml/(obj[:-2]+'.c'), mi
+    from aa_session_overlay import update_staged_session
+    reference = out/'reference'
+    shutil.copytree(w/'reference/src', reference)
+    shutil.copyfile(aa/'aa_cryptor.hpp', reference/'aa_cryptor.hpp')
+    shutil.copyfile(aa/'aa_cryptor_mbedtls.cpp', reference/'aa_cryptor.cpp')
     for p in ('aa_session', 'aa_cryptor', 'audio/audio_acks', 'sdr_builder', 'crash_handler'):
-        unit = w/'reference/src'/(p+'.cpp')
+        unit = reference/(p+'.cpp')
         if p == 'aa_session':
             # A staged reference already has the session overlay. #169 expands
             # its log throttling. Apply only that change in the build directory.
@@ -153,13 +158,16 @@ def jobs(out):
             text = unit.read_text()
             if text.count(old) + text.count(new) != 1:
                 raise ValueError('Unexpected staged aa_session.cpp logging policy')
-            unit = out / 'aa_session.cpp'
+            if 'cryptor_.recordsCarryCounter()' not in text:
+                text = update_staged_session(text)
+            if 'cryptor_.chachaTryMs()' not in text: raise ValueError('Missing session timeout')
             unit.write_text(text.replace(old, new))
-        yield 'aa-core', unit, inc(w/'reference/src', w/'reference/include', mbed/'include')
+        yield 'aa-core', unit, inc(reference, w/'reference/include', mbed/'include')
     for p in ('aa_video_capture.cpp','aa_media_out.cpp','aa_mic.cpp','tls_usb_probe.cpp','oneplus_aoa.c',
               'aa_wifi.c','aa_wifi_tcp.c','aa_bt.c'):
-        yield 'android', aa/p, base + inc(w/'reference/src', w/'reference/include', Path('src/wifi')) + [
-            '-DNBT_AA_TLS_HANDSHAKE','-DNBT_AA_CAPTURE','-DNBT_AA_WIFI']
+        yield 'android', aa/p, base + inc(reference, w/'reference/include', Path('src/wifi')) + [
+            '-DNBT_AA_TLS_HANDSHAKE','-DNBT_AA_CAPTURE','-DNBT_AA_WIFI'] + (
+                ['-msse2','-mfpmath=sse','-fomit-frame-pointer'] if p == 'aa_media_out.cpp' else [])
     yield 'services', aa/'nbt_native_service.c', pipe
     yield 'services', aa/'decoder/nbt_decoder.c', inc(mbed/'include',w/'ffmpeg')
     yield 'carplay-pipe', PORT/'read_pipe.c', []
@@ -170,7 +178,7 @@ def jobs(out):
     yield 'cxx', PORT/'cxx_runtime.cpp', []
     yield 'plugin', PORT/'plugin_lifetime.c', []
     yield 'plugin', Path('src/idrive/aa_entry_plugin.cpp'), ['-fuse-cxa-atexit','-fno-omit-frame-pointer']
-    (headers/'version_info.h').write_text(time.strftime('#define NBT_COMMIT "3e3d2b7f"\n#define NBT_COMMIT_DATE "2026-12-29"\n#define NBT_COMPILED_ON "%Y-%m-%d %H:%M UTC"\n',time.gmtime()))
+    (headers/'version_info.h').write_text(time.strftime('#define NBT_COMMIT "d3da94f3"\n#define NBT_COMMIT_DATE "2026-12-31"\n#define NBT_COMPILED_ON "%Y-%m-%d %H:%M UTC"\n',time.gmtime()))
     zlib_headers = Path(os.environ.get('NBT_ZLIB_HEADERS', 'local/zlib'))
     for header in ('zlib.h', 'zconf.h'):
         if (zlib_headers/header).is_file():
@@ -216,7 +224,7 @@ def main():
         i,(group,p,flags)=item
         obj=out/('%s-%03d-%s.o'%(group,i,p.stem))
         lang = ['c++','-std=gnu++11','-nostdinc++','-fno-exceptions','-fno-rtti',*cxx_flags] if p.suffix=='.cpp' else ['cc','-std=gnu99']
-        cmd=[args.zig,*lang,'-target','x86-freestanding-none','-march=i686','-mno-sse','-mno-sse2',
+        cmd=[args.zig,*lang,'-target','x86-freestanding-none','-march=i686',*(['-msse'] if p.name=='aa_media_out.cpp' else ['-mno-sse','-mno-sse2']),
              '-O2','-fPIC','-mstack-alignment=16','-mstackrealign','-fno-strict-aliasing','-fno-stack-protector','-fno-builtin','-fno-sanitize=all','-ffunction-sections',
              '-fdata-sections','-DMBEDTLS_GCM_LARGE_TABLE','-D__QNXNTO__','-D__unix__','-D__LITTLE_ENDIAN__=1','-D_QNX_SOURCE','-Werror=implicit-function-declaration',
              '-ferror-limit=24',*inc(PORT,out/'include'),*flags,'-c',str(p),'-o',str(obj)]

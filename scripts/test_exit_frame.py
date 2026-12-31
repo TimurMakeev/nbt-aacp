@@ -12,6 +12,10 @@ def section(code, start, end):
 
 run(r'''
 #include <stdint.h>
+#include <pthread.h>
+struct {pthread_mutex_t lock; pthread_cond_t posted;} g_box = {
+    PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER
+};
 #define HIDDEN_FILE "nbt-aa-hidden"
 #define BEHIND_FILE "nbt-aa-behind"
 struct {int shown; long long last_picture, last_alive, away_at, hide_from, refresh_at;

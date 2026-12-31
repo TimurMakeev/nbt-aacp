@@ -28,6 +28,7 @@
     {"Left-hand drive", "Левый руль"},
     {"Legacy", "Legacy"},
     {"MEDIA button", "Кнопка MEDIA"},
+    {"MENU button", "Кнопка MENU"},
     {"NAV button", "Кнопка NAV"},
     {"Never", "Никогда"},
     {"None", "Нет"},

@@ -45,7 +45,7 @@ AAC is the default. To let the iPhone choose ALAC as well, select **Settings →
 
 ## Downloads and source
 
-Choose the Windows x64 executable, the macOS Universal app or the Python package from the [Releases page](https://github.com/TimurMakeev/nbt-aacp/releases). All three contain the same NBT files. The release includes SHA-256 checksums.
+Choose the Windows x64 ZIP archive, the macOS Universal app or the Python package from the [Releases page](https://github.com/TimurMakeev/nbt-aacp/releases). All three contain the same NBT files. On Windows, extract the entire x64 archive and run the executable with the `_internal` folder next to it. The release includes SHA-256 checksums.
 
 Thanks to valinet and everyone who contributed to the original project. See the [build notes in Russian](BUILD.ru.md) and [licence notices](NOTICE.md).
 

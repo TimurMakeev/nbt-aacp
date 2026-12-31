@@ -665,6 +665,12 @@ static Turned turned(const std::string& path, const char* step) {
         r.pictures += !strncmp(line, "20E ", 4) && !strstr(line, "82/00: 00 0A 00 0B") && !strstr(line, "82/00: 00 0B 00 0A");
         r.colours += !strncmp(line, "21B ", 4);
         r.off += !strncmp(line, "204 ", 4) && strstr(line, "82/00: 00 01 00");
+    }
+    free(line);
+    fclose(f);
+    return r;
+}
+
 // a cluster that draws on transmission type 4 only: its refusals, how often the guidance area was shown after the last of
 // them, and what still went out on type 0 then
 struct Type4 { int refused, shownAfter, fastAfter, slow; };

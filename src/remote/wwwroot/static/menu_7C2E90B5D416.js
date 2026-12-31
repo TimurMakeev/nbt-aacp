@@ -219,6 +219,8 @@ const Menu_Captions = {
     "Trigger shortcut 8": "[[Trigger shortcut 8]]",
     "Do nothing": "[[Do nothing]]",
     "MEDIA button": "[[MEDIA button]]",
+    "MENU button": "[[MENU button]]",
+    "Music volume during navigation": "[[Music volume during navigation]]",
     "NAV button": "[[NAV button]]",
     "TEL button": "[[TEL button]]",
     "Controller long press": "[[Controller long press]]",

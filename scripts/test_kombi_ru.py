@@ -18,6 +18,7 @@ def section(start, end):
 
 source = r'''
 #include "kombi_list.hpp"
+#include "title_wait.hpp"
 #include "song_list.hpp"
 long long g_skipMs = 0;
 #include <cassert>

@@ -23,8 +23,10 @@ static FILE* fake_usb(const char* command, const char* mode)
     const char* usb = "LD_LIBRARY_PATH=/lib:/usr/lib:/opt/sys/lib usb";
     assert(!strncmp(command, usb, strlen(usb)));
     const char* flags = command + strlen(usb);
-    if (*flags) {
-        assert(!strcmp(flags, " -vvv"));
+    if (strcmp(flags, " -v")) {
+        char expected[64];
+        snprintf(expected, sizeof(expected), " -vvv -b 0 -d %u", addr);
+        assert(!strcmp(flags, expected));
         ++verbose;
     } else {
         ++plain;
@@ -32,7 +34,7 @@ static FILE* fake_usb(const char* command, const char* mode)
     snprintf(output, sizeof(output),
              "USB 0\nDevice Address : 2\nVendor : 0x2357\nProduct : 0x012e\nSerial Number : WIFI\n"
              "Device Address : %u\nVendor : 0x%04x\nProduct : 0x%04x (Test Phone)\nSerial Number : %s\n",
-             addr, vid, pid, *flags ? number : "N/A");
+             addr, vid, pid, strcmp(flags, " -v") ? number : "N/A");
     return fmemopen(output, strlen(output), mode);
 }
 
@@ -65,10 +67,12 @@ int main(void)
     }
     number = "N/A";
     scan(PHONE_ACCESSORY, "TEST123"); /* last normal phone switched into AOA */
+    g_switched_id[0] = 0; /* next session starts directly in accessory mode */
+    ++addr;
     number = "TEST456";
     scan(PHONE_NONE, "TEST456"); /* different phone with the same VID/PID */
-    assert(plain == 1 && verbose == 13 && !access("usb/TEST456", F_OK));
-    g_switched_id[0] = 0;
+    assert(plain == 13 && verbose == 7 && !access("usb/TEST456", F_OK));
+    ++addr;
     number = "N/A";
     scan(PHONE_NONE, "v18d1p2d00");
     assert(!unlink("usb/v18d1p2d00") && !unlink("usb/TEST456") && !unlink("usb/TEST123.on"));

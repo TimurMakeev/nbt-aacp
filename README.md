@@ -46,9 +46,11 @@
 
 | Платформа | Что скачать |
 | --- | --- |
-| Windows x64 | `NBT-AACP-<версия>-Windows-x64.exe` |
+| Windows x64 | `NBT-AACP-<версия>-Windows-x64.zip` |
 | macOS на Intel или Apple Silicon | `NBT-AACP-<версия>-macOS-Universal.zip` |
 | Windows с Python | `NBT-AACP-<версия>-Windows-Python.zip` |
+
+В Windows распакуйте весь архив и запустите файл `.exe` внутри папки. Оставьте папку `_internal` рядом с ним.
 
 Контрольные суммы находятся в файле `SHA256SUMS.txt`. Проверьте [совместимость](README.en.md#compatibility), прочитайте [об ограничениях](README.en.md#known-limitations) и откройте инструкцию для своего способа установки — [через USB](README.en.md#with-a-usb-stick) или [по кабелю ENET](README.en.md#over-the-network-cable-ssh). Подробное руководство доступно на английском.
 

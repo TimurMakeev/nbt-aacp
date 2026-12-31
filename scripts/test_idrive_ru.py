@@ -80,17 +80,17 @@ void sendLanguage(const char* json){
 }
 struct App {
     unsigned model;
-    unsigned icons[4];
-    Wide value,rows[4][2];
+    unsigned icons[kForwardCount];
+    Wide value,rows[kForwardCount][2];
     void updateModel(unsigned m,const bmw::BasicString<unsigned short>& t){model=m;value=t.value;}
     void updateModel(unsigned m,const bmw::DataTableBase& table) {
         model=m;
         const bool choice=m==kForwardListModel || (m>=4008 && m<=4168 && (m-4008)%20==0);
         const bool connections=m==4001 || m==4121;
         assert(table.columns==(choice && m!=4128?3u:connections?1u:2u));
-        if(connections || m==4128)for(unsigned r=0;r<4;++r)rows[r][1].clear();
+        if(connections || m==4128)for(unsigned r=0;r<kForwardCount;++r)rows[r][1].clear();
         const unsigned n=table.data[0].size();
-        assert(n>0 && n<=4);
+        assert(n>0 && n<=kForwardCount);
         for(unsigned c=1;c<table.columns;++c)assert(table.data[c].size()==n);
         for(unsigned r=0;r<n;++r){
             if(choice){
@@ -155,6 +155,9 @@ int main(){
     assert(a.model==4108 && a.rows[0][0][0]==0x412 && a.rows[0][1][4]==0xd7);
     e.forwardRows();
     for(int r=0;r<kForwardCount;r++)assert(a.icons[r]==(r%2==0?g_tickOn:g_tickOff));
+    unsigned short w[160];
+    assert(a.rows[3][0]==wide(devices::utf16("MENU",w,160)));
+    assert(a.rows[3][1]==wide(devices::utf16("Главный экран",w,160)));
     assert(ruchoices::useRussian(14,false));
     assert(!ruchoices::useRussian(2,true) && !ruchoices::useRussian(3,true));
     assert(ruchoices::useRussian(0,true) && ruchoices::useRussian(255,true));
