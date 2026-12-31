@@ -182,6 +182,9 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 
 ### Phone and Wi-Fi
 
+- **No echo for the caller when you answer a WhatsApp call (CarPlay).** The car's echo cancelling sometimes came seconds after the
+  answer; our microphone was open by then and it got nothing for the whole call. Now ours closes the moment the car's wants to
+  open (allexxm2003-crypto's log, #249): host.
 - **Wireless CarPlay and Android Auto end when you switch the car off.** They went on till the head unit slept, over 5 minutes in
   one log, with the phone on our Wi-Fi and its sound going to a car that is muted. Now they end about 5 s after ignition and radio
   are both off, and come back with either; pressing START twice doesn't count. After that it is like a start: "Bring session to
