@@ -391,6 +391,14 @@ inline std::vector<uint8_t> inUtf16(const std::vector<uint8_t>& d) {
 
 // a street from the phone (UTF-8) for the top line (cols: 15 on the 6WB, 21 on the 6WA HUD)
 inline std::string street(const std::string& utf8, int cols = 15) { return coded(fitStreet(codePoints(utf8), cols)); }
+// ... for the clusters that draw on transmission type 4 only: as many characters as fit and no more, in the middle of a word
+// too, as BMW's navigation has it there (photos of r56jar's F10, discussion 383)
+inline std::string streetPlain(const std::string& utf8, int cols) {
+    std::vector<unsigned> s = fitStreet(codePoints(utf8), 1 << 20);
+    if (width(s, s.size()) > cols && find(s, "Richtung ") == 0) s.erase(s.begin(), s.begin() + 9);
+    while (!s.empty() && (width(s, s.size()) > cols || s.back() == ' ')) s.pop_back();
+    return coded(s);
+}
 
 // ---- Rainer Tok's street preference (nav-street-name, discussion 56, 2026-12-14) ----------------------------------
 // Google Maps names many roads by their number only ("Road 45", "E263") and has the street in the step's cue, which

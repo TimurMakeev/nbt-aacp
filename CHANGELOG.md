@@ -50,6 +50,8 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
   F13 and harryberlin's). In grzegorz914's F10 they stayed in both, its cluster has the bit for "in the cluster" always set: host.
 - **MINI with a head-up display: the arrow is no longer cut off.** The same bit is always set there, so the arrow was drawn at the
   cluster's size (Loic-Besac's logs, discussion 512): host.
+- **The clusters that draw slowly (some F10 and X3) show 20 characters of a street, not 18,** and cut a longer one where the line
+  ends, as BMW's navigation does there: "C. de Gómez de Abril" lost its last word (r56jar, discussion 383): host.
 - **6WB cluster: a roundabout near the turn has its right colours.** The way through it and the other exits came out as fat
   bars in one colour: the cluster refused our line colours, as the head-up display did until 2026-12-21 (seen while
   comparing with 5yjd48s9v2-commits' photos, discussion 156): host.

@@ -99,7 +99,7 @@ const unsigned k6waWideA = 0x09, k6waWideB = 0x0A, k6waWideBar = 0x16, k6waStree
 // 1 wide, the guiding arrow's (logs in 336, 383 and 428); 09 / 0A is also the pair that reaches down to the row, y 128..160
 // (0x07 / 0x08 got a roundabout arrow's circle, 383). Not tried in a car yet
 const unsigned k6waLaneA = k6waWideA, k6waLaneB = k6waWideB;
-const int k6waStreetCols = 18;
+const int k6waStreetCols = 18, kSlowStreetCols = 20;   // the second: the clusters of g_slowOnly (photos of BMW's own, 383)
 const uint8_t k6waWhite = 0x04, k6waBlack = 0x0A, k6waRed = 0x0B;
 bool g_plain6wa = false;  // a 6WA with the plain layout (k6wa): BMW's pictures as made for its wide area 0x09 / 0x0A
 bool g_wide6wa = false;   // ... drawn into that area (else into 0x05 / 0x06: scaled for the HUD, unscaled with cdetect::besideHud)
@@ -2849,8 +2849,8 @@ int main(int argc, char** argv) {
                         if (!barShown) { visible(k6waWideBar, true); barShown = true; }
                     } else if (barShown) { visible(k6waWideBar, false); barShown = false; lastBar = -1; }
                 }
-                if (!layout.street) {   // a plain 6WA's street line 0x02, 18 columns (none: empty)
-                    const std::string street = ctext::street(topText, k6waStreetCols);
+                if (!layout.street) {   // a plain 6WA's street line 0x02 (none: empty)
+                    const std::string street = g_slowOnly ? ctext::streetPlain(topText, kSlowStreetCols) : ctext::street(topText, k6waStreetCols);
                     if (street != shown6waStreet) { streetText(k6waStreet, street); shown6waStreet = street; }
                 }
                 if (layout.bar) {   // the colour layout: BMW's bar (gvBar), hidden before MAIN as BMW hides it (KontraCity, 102).

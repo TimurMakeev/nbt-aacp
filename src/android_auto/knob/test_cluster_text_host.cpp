@@ -190,6 +190,14 @@ int main() {
           std::string("\x01") + "Str. Xy" + '\0');
     check("one long word cut", ctext::coded(ctext::fitStreet(ctext::codePoints("Abcdefghijklmnopqrstuvwxyz"), 18)),
           std::string("\x01") + "Abcdefghijklmnopq." + '\0');
+    // r56jar's F10 (383): 20 characters, cut where they end, as BMW's navigation there
+    const std::string station = "A-12/Estaci\xc3\xb3n de Abr";
+    check("20, plain: a whole name of 20", ctext::streetPlain("C. de G\xc3\xb3mez de Abril", 20), ctext::coded(ctext::codePoints("C. de G\xc3\xb3mez de Abril")));
+    check("... in 18 its last word is gone", ctext::street("C. de G\xc3\xb3mez de Abril", 18), ctext::coded(ctext::codePoints("C. de G\xc3\xb3mez de")));
+    check("20, plain: cut in the middle of a word", ctext::streetPlain(station + "il", 20), ctext::coded(ctext::codePoints(station)));
+    check("20, plain: no space at the end", ctext::streetPlain("Abcdefghijklmnopqrs Tuv", 20), ctext::coded(ctext::codePoints("Abcdefghijklmnopqrs")));
+    check("20, plain: Richtung dropped, straße short", ctext::streetPlain("Richtung Friedrich-Ebert-Stra\xc3\x9f" "e", 20), ctext::coded(ctext::codePoints("Friedrich-Ebert-Str.")));
+    check("20, plain: nothing", ctext::streetPlain("", 20), ctext::street("", 20));
     // the 6WB's street field in its font's pixels: 298 alone, 205 beside a road sign picture (the owner's F10, 2026-12-22)
     const struct { const char* road; int px; const char* want; } fits[] = {
         { "J. Ti\xc5\xa1kevi\xc4\x8diaus g.", ctext::k6wbStreetPx, "J. Ti\xc5\xa1kevi\xc4\x8diaus g." },   // 224 px; "J. Tiškevičiaus" until then
