@@ -94,6 +94,11 @@ const ClusterLayout kF15Hud = { 0x01, 0x10, 0x0D, 0x04, 0x05, 0x0C, 0x13, 0x08, 
 // 0x16: BMW's bar again (owner 2026-12-18) once the strips over the big area turned out to be other areas left on, switched
 // off at each show now; for a day it was drawn by us into the big area instead
 const unsigned k6waWideA = 0x09, k6waWideB = 0x0A, k6waWideBar = 0x16, k6waStreet = 0x02;
+// Its lane row's pair on the clusters on type 4 (g_slowOnly) that draw into 0x05 / 0x06: those end above the row (sdel990's
+// F15, discussion 529). BMW's navigation gives 09 / 0A the fill colour 05 there, the lane row's, and 07 / 08 04 with lines
+// 1 wide, the guiding arrow's (logs in 336, 383 and 428); 09 / 0A is also the pair that reaches down to the row, y 128..160
+// (0x07 / 0x08 got a roundabout arrow's circle, 383). Not tried in a car yet
+const unsigned k6waLaneA = k6waWideA, k6waLaneB = k6waWideB;
 const int k6waStreetCols = 18;
 const uint8_t k6waWhite = 0x04, k6waBlack = 0x0A, k6waRed = 0x0B;
 bool g_plain6wa = false;  // a 6WA with the plain layout (k6wa): BMW's pictures as made for its wide area 0x09 / 0x0A
@@ -773,6 +778,12 @@ void distText(unsigned inst, const std::string& s, const std::string& was, bool 
     if (was.empty()) visible(inst, true);
 }
 
+// a cluster on type 4 showing our picture in the small pair 0x05 / 0x06, unscaled: its lane row goes into a pair of its own
+bool slowSmall6wa() { return g_slowOnly && g_plain6wa && !g_wide6wa && !g_hud05; }
+void clearSlowLanes() {
+    visible(k6waLaneA, false); visible(k6waLaneB, false);
+    clearInst(k6waLaneA); clearInst(k6waLaneB);
+}
 // a 6WA layout's drawings emptied: its guiding pair and, where known, its arrow and lane pairs
 void clear6wa(const ClusterLayout& layout) {
     clearInst(layout.drawA); clearInst(layout.drawB);
@@ -796,6 +807,7 @@ void hide6wa(const ClusterLayout& layout) {
     if (!layout.street) { text(k6waStreet, ""); visible(k6waStreet, false); }   // a plain 6WA's street line
     if (g_wide6wa) { visible(k6waWideA, false); visible(k6waWideB, false); }
     if (plain6waBar()) visible(k6waWideBar, false);
+    if (slowSmall6wa()) clearSlowLanes();
     clear6wa(layout);
 }
 
@@ -2278,6 +2290,7 @@ int main(int argc, char** argv) {
     // BMW's own shapes: the view kind drawn (gv::kFar ...), the HUD's guiding step sent, when the destination was reached,
     // the 6WA's arrow and lane pairs' shown buffers
     int drawnKind = gv::kFar, hudStep = 0; long long arrivedAt = 0; unsigned curLane = 0;
+    bool slowLanes = false;   // a lane row shown in k6waLaneA / k6waLaneB
     long long linkAt = 0; g_linkChanged = 0;   // the network's last change; the start's own left out
     uint16_t drawnAt = g_kombi;                // where what we drew went
     if (g_6wa && !colourHud && g_probeFktHasC01) mostGet(g_kombi, kFb, 0xC01);   // where the guidance shows now
@@ -2587,7 +2600,8 @@ int main(int argc, char** argv) {
                     }
                 if (!layout.street) { text(k6waStreet, ""); visible(k6waStreet, true); }
                 shown6waStreet = "\x01";
-                cur6waBuf = g_wide6wa ? k6waWideB : layout.drawB; curLane = layout.lane + 1;
+                cur6waBuf = g_wide6wa ? k6waWideB : layout.drawB; curLane = layout.lane + 1; slowLanes = false;
+                if (slowSmall6wa()) { clearSlowLanes(); curLane = k6waLaneB; }   // BMW's last row out of it
             } else {
                 visible(kOther, false); clearInst(kDraw);
                 visible(kLanesAlt, false); clearInst(kLanes);
@@ -2653,7 +2667,7 @@ int main(int argc, char** argv) {
                 const std::string& laneText = n.lanes;
                 // No sign and alert on the clusters on type 4: their small area ends at about x 168, in the middle of our sign
                 // (r56jar, 383), and has no room for them beside the arrow
-                const bool slowSmall = g_slowOnly && g_plain6wa && !g_wide6wa && !g_hud05;
+                const bool slowSmall = slowSmall6wa();
                 const int limit = where && !slowSmall ? n.speedLimit : 0;   // the demo's 50 too, with the flag
                 const bool alert = n.alert && !slowSmall;
                 // the badges where the word puts them: with hud-6wa-05 and on the colour HUD these buffers are a HUD's
@@ -2730,7 +2744,7 @@ int main(int argc, char** argv) {
                                                 (ringNumber || ((kind == gv::kFar || kind == gv::kLg) &&
                                                                 gv::exitNumberAt(numberOn, kind == gv::kFar, at)));
                         const size_t laneFrom = v.size();   // the lane row is not moved by cluster-6wa-tune
-                        if (g_plain6wa && !lanes.empty()) {   // BMW's lane row in its strip, with the picture (one gvDraw:
+                        if (g_plain6wa && !slowSmall && !lanes.empty()) {   // BMW's lane row in its strip, with the picture (one gvDraw:
                             const gv::Items l = gvLaneItems(g_gv[0], lanes);   // a 6WA's items count from 0 in it)
                             v.insert(v.end(), l.begin(), l.end());
                         }
@@ -2741,6 +2755,15 @@ int main(int argc, char** argv) {
                         if (layout.lane) {
                             const gv::Items row = gvLaneItems(g_gv[0], lanes);
                             gvPair(layout.lane, curLane, row); pairShown(layout.lane, curLane, !row.empty());
+                        }
+                        // the small pair's: only when the row changes, as each command takes these clusters long
+                        if (slowSmall && (laneText != drawnLanes || lanes.empty() == slowLanes)) {
+                            g_lower = 0;
+                            if (curLane != k6waLaneA) curLane = k6waLaneB;
+                            const gv::Items row = gvLaneItems(g_gv[0], lanes);
+                            if (!row.empty()) gvPair(k6waLaneA, curLane, row);
+                            if (!row.empty() || slowLanes) pairShown(k6waLaneA, curLane, !row.empty());
+                            slowLanes = !row.empty();
                         }
                         // where the frame lies, to see whether it meets our sign or the lane row: logged when it changes
                         int bx0 = 9999, by0 = 9999, bx1 = -9999, by1 = -9999;

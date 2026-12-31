@@ -77,6 +77,9 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 - **Waze on CarPlay: Bulgarian street names.** We read them off Waze's card now, in the shapes the iPhone draws for Bulgarian. They were
   left out, or came out in wrong Latin letters when most of them look like one. A name with a letter we don't know is still left out,
   and so are Russian and Ukrainian ones (android4o2000-lang's cards and logisk, discussion 430): host.
+- **The lane row on the 6WAs that draw on transmission type 4.** Their small picture area ends above it, so it never showed. It goes
+  into BMW's own area for the lanes there now, 0x09 / 0x0A (sdel990's photo of BMW's lanes in an F15, discussion 529; the areas from
+  the logs of pienaarkoot, r56jar and bforecast, discussions 336, 383 and 428; logisk): host, not in a car yet.
 - **The lane row comes back during a route.** It was switched on once, when the guidance started, and stayed away for the rest of
   the drive if anything hid it. Now every new lane picture switches it on again (buzzer, discussion 369): host.
 - **A 6WB retrofitted into a car still coded for a 6WA gets its arrows by itself.** iDrive's own navigation goes by the coding

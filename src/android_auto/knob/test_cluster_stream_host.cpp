@@ -720,24 +720,36 @@ static std::string asFast(std::string s) {
     return s;
 }
 
-// the small pair 0x05 / 0x06 as such a cluster gets it: how far right and up its polygons reach (the lane row, below what
-// it shows, aside), and the most corners of one
-struct Small { int polys, right, top, corners; };
+// the small pair 0x05 / 0x06 as such a cluster gets it: how far right and up its polygons reach, where the lowest one starts,
+// and the most corners of one. The lane row's own pair 0x09 / 0x0A: its polygons, those outside BMW's place for it (y 128..160; not the picture that goes there before the cluster
+// is found to be one of these), and how often it
+// was drawn into while shown, shown, hidden, and left shown with the guidance area hidden
+struct Small { int polys, right, top, corners, lowest, lanes, lanesOut, intoShown, on, off, leftOn; };
 static Small smallPair(const std::string& path) {
-    Small r; r.polys = r.right = r.corners = 0; r.top = 999;
+    Small r; r.polys = r.right = r.corners = r.lowest = r.lanes = r.lanesOut = r.intoShown = r.on = r.off = r.leftOn = 0; r.top = 999;
+    bool seen[2] = { false, false };
     FILE* f = fopen(path.c_str(), "r");
     if (!f) return r;
     char* line = 0; size_t cap = 0;
     while (getline(&line, &cap, f) > 0) {
-        const char* at = !strncmp(line, "21D ", 4) && strstr(line, " tx4 ") ? strstr(line, "82/00: 00 0") : 0;
-        if (!at || (at[11] != '5' && at[11] != '6')) continue;
+        const char* at = strstr(line, " tx4 ") ? strstr(line, "82/00: 00 0") : 0;
+        if (!at) continue;
+        const bool lane = at[11] == '9' || at[11] == 'A';
+        if (!strncmp(line, "204 ", 4)) {
+            const bool on = !strncmp(at + 12, " 01", 3);
+            if (lane) { ++(on ? r.on : r.off); seen[at[11] == 'A'] = on; }
+            if (at[11] == '1' && !on && (seen[0] || seen[1])) ++r.leftOn;
+        }
+        if (strncmp(line, "21D ", 4) || (!lane && at[11] != '5' && at[11] != '6')) continue;
         std::vector<int> d;
         for (char* q = (char*)at + 7; *q; ) { char* e; const unsigned long v = strtoul(q, &e, 16); if (e == q) break; d.push_back((int)v); q = e; }
-        int right = 0, top = 999;
+        int right = 0, top = 999, bottom = -999;
         for (size_t i = 6; i + 3 < d.size(); i += 4) {
-            right = std::max(right, (int)(short)(d[i] << 8 | d[i + 1])); top = std::min(top, (int)(short)(d[i + 2] << 8 | d[i + 3]));
+            const int y = (short)(d[i + 2] << 8 | d[i + 3]);
+            right = std::max(right, (int)(short)(d[i] << 8 | d[i + 1])); top = std::min(top, y); bottom = std::max(bottom, y);
         }
-        if (top >= 120) continue;
+        if (lane) { if (!r.polys) continue; ++r.lanes; r.lanesOut += top < 128 || bottom > 160 || right > 196; r.intoShown += seen[at[11] == 'A']; continue; }
+        r.lowest = std::max(r.lowest, top);
         ++r.polys; r.right = std::max(r.right, right); r.top = std::min(r.top, top); r.corners = std::max(r.corners, d[5]);
     }
     free(line);
@@ -789,7 +801,7 @@ static Where where(const std::string& path) {
     fclose(f);
     return r;
 }
-// a stream without the pictures and BMW's bar 0x16
+// a stream without the pictures, BMW's bar 0x16 and the lane row's pair 0x09 / 0x0A
 static std::string noPictures(const std::string& s) {
     std::string o;
     for (size_t at = 0; at < s.size(); ) {
@@ -797,7 +809,8 @@ static std::string noPictures(const std::string& s) {
         end = end == std::string::npos ? s.size() : end + 1;
         const std::string line = s.substr(at, end - at);
         at = end;
-        if (line.compare(0, 4, "21D ") && line.compare(0, 4, "21B ") && line.compare(0, 4, "219 ") && line.find("82/00: 00 16") == std::string::npos) o += line;
+        if (line.compare(0, 4, "21D ") && line.compare(0, 4, "21B ") && line.compare(0, 4, "219 ") && line.find("82/00: 00 16") == std::string::npos &&
+            line.find("82/00: 00 09") == std::string::npos && line.find("82/00: 00 0A") == std::string::npos) o += line;
     }
     return o;
 }
@@ -958,6 +971,10 @@ int main(int argc, char** argv) {
         printf("     %s: %d polygons, to x %d, from y %d, %d corners at most\n", n.c_str(), q.polys, q.right, q.top, q.corners);
         check(n + ": no sign cut off at the right", q.right <= 145);
         if (have) check(n + ": nothing in the top rows, polygons of 26 corners at most (our ring's)", q.polys > 100 && q.top >= 6 && q.corners <= 26);
+        printf("     %s: %d lane polygons, %d outside, pair shown %d hidden %d\n", n.c_str(), q.lanes, q.lanesOut, q.on, q.off);
+        if (have) check(n + ": the lane row in its own pair, in BMW's place, never drawn while shown", q.lanes > 20 && !q.lanesOut &&
+                        !q.intoShown && q.on > 0 && q.off > q.on && !q.leftOn);
+        if (have) check(n + ": no lane row in the small pair, which ends above it", q.lowest < 120);
         check(n + ": no Latin-1 text", !latin1Texts(found[n].tail) && latin1Texts(found["6wb-forced6wa"].tail) > 5);
     }
     int others = 0;
