@@ -184,6 +184,15 @@ int main() {
     check("the HUD off: in the cluster", !cdetect::onHud(0x1C78 & 0x4004, 0, 0) && !cdetect::onHud(0x1000 & 0x4004, 226, 160));
     check("the small pair at full size: 5C7C alone", cdetect::besideHud(0x5C7C & 0x4004) && !cdetect::besideHud(0x5C78 & 0x4004) &&
           !cdetect::besideHud(0x1C78 & 0x4004) && !cdetect::besideHud(-1));
+    check("0004 counts where 0001 is clear: 5C78, 5C7C, 1C78, 5478", cdetect::placeBits(0x5C78) == 0x4000 && cdetect::placeBits(0x5C7C) == 0x4004 &&
+          cdetect::placeBits(0x1C78) == 0 && cdetect::placeBits(0x5478) == 0x4000);
+    check("... and not where it is set: the F10's 7C7D / 3C7D, the MINI's 7FFD / 3FFD", cdetect::placeBits(0x7C7D) == 0x4000 && cdetect::placeBits(0x3C7D) == 0 &&
+          cdetect::placeBits(0x7FFD) == 0x4000 && cdetect::placeBits(0x3FFD) == 0);
+    check("... the others with it as before: 5C79 / 1C79, 7C79 / 3C79, 4479 / 0479", cdetect::placeBits(0x5C79) == 0x4000 && cdetect::placeBits(0x1C79) == 0 &&
+          cdetect::placeBits(0x7C79) == 0x4000 && cdetect::placeBits(0x3C79) == 0 && cdetect::placeBits(0x4479) == 0x4000 && cdetect::placeBits(0x0479) == 0);
+    check("... nor for FFFF, which is no state word (383)", cdetect::placeBits(0xFFFF) == 0x4004);
+    check("the MINI: on the HUD when it is on, in the cluster when it is off", cdetect::onHud(cdetect::placeBits(0x7FFD), 0, 0) &&
+          !cdetect::onHud(cdetect::placeBits(0x3FFD), 0, 0) && !cdetect::besideHud(cdetect::placeBits(0x7FFD)));
     check("5478, then the size of the cluster: moved there", cdetect::placeWord(0x5478 & 0x4004, true, 226, 160) == 0x4004);
     check("... then the size of the HUD: back on it", cdetect::placeWord(0x5478 & 0x4004, true, 184, 94) == 0x4000);
     check("5C7C, then the size of the HUD: moved there", cdetect::placeWord(0x5C7C & 0x4004, true, 184, 94) == 0x4000);

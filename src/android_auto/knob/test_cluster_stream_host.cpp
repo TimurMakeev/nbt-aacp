@@ -53,6 +53,9 @@ enum Kind { kUsual,
             kSizeStays,  // ... the same, left in the cluster
             kSizeAsked,  // ... the same, but the word is the new one when asked for
             kHud6wb,     // a 6WB whose cluster says whether its HUD is on: on, off from step 100, on again from 200 (223)
+            kHud6wbSet,  // ... with 0x0004 set in the word all the time (grzegorz914's F10, 223)
+            kMini,       // a 6WA with its guidance on the HUD, 0x0004 always set (Loic-Besac's MINI F56, 512)
+            kMiniOff,    // ... with the HUD off
             kNoHud,      // ... as one without (C03-C0A): never asked where the guidance shows
             kWide,       // the colour layout's list (C00-C07), but area 0x15 refused every time (tofandao-stack, 102)
             kElsewhere,  // the colour layout's kind at 0102; 0101 has no such block (T3GGS' F26, GeorJon4's F25, 287)
@@ -70,6 +73,7 @@ const Setup kSetups[] = {
     { "6wb-hud-auto", { "--6wb", 0 }, { "hud.on=0101 02 1 auto\n", 0 }, true, false, 0 },
     { "6wb-hud-found", { "--6wb", 0 }, { 0 }, true, false, 0 },            // no hud.on: the HUD found by its answer
     { "6wb-hud-says", { "--6wb", 0 }, { 0 }, true, false, 0, kHud6wb },    // ... and it says whether it is on
+    { "6wb-hud-set", { "--6wb", 0 }, { 0 }, true, false, 0, kHud6wbSet },
     { "6wb-hud-both", { "--6wb", 0 }, { "hud.on=0101 02 0 both\n", 0 }, true, false, 0, kHud6wb },
     { "6wa", { "--6wa", 0 }, { 0 }, false, false, 0 },
     { "6wa-f15", { "--6wa", "--f15-hud", 0 }, { 0 }, false, true, 0 },
@@ -85,6 +89,8 @@ const Setup kSetups[] = {
     { "6wb-forced-later", { "--6wa", 0 }, { 0 }, false, false, 4, kIs6wb },   // 0x17 refused at first (383)
     { "6wa-found", { "--seconds", "99999", 0 }, { 0 }, false, false, 0, kFound },
     { "6wa-onhud", { "--seconds", "99999", 0 }, { 0 }, false, false, 0, kOnHud },
+    { "6wa-mini", { "--seconds", "99999", 0 }, { 0 }, false, false, 0, kMini },
+    { "6wa-mini-off", { "--seconds", "99999", 0 }, { 0 }, false, false, 0, kMiniOff },
     { "6wa-incluster", { "--seconds", "99999", 0 }, { 0 }, false, false, 0, kInCluster },
     { "6wa-hudoff", { "--seconds", "99999", 0 }, { 0 }, false, false, 0, kHudOff },
     { "6wa-oldsize", { "--seconds", "99999", 0 }, { 0 }, false, false, 0, kOldSize },
@@ -345,8 +351,14 @@ public:
             answer(m, 0xC, std::vector<uint8_t>(word, word + 2));
             return true;
         }
-        if (kind == host::kHud6wb && m.fblock == 0x82 && m.fkt == 0xC01 && m.opType == 1) {
-            const uint8_t word[] = { (uint8_t)(host::g_iter >= 100 && host::g_iter < 200 ? 0x1C : 0x5C), 0x79 };
+        if ((kind == host::kMini || kind == host::kMiniOff) && m.fblock == 0x82 && m.inst == 0 && m.fkt == 0xC01 && m.opType == 1) {
+            const uint8_t word[] = { (uint8_t)(kind == host::kMini ? 0x7F : 0x3F), 0xFD };
+            answer(m, 0xC, std::vector<uint8_t>(word, word + 2));
+            return true;
+        }
+        if ((kind == host::kHud6wb || kind == host::kHud6wbSet) && m.fblock == 0x82 && m.fkt == 0xC01 && m.opType == 1) {
+            const bool off = host::g_iter >= 100 && host::g_iter < 200, set = kind == host::kHud6wbSet;
+            const uint8_t word[] = { (uint8_t)((off ? 0x1C : 0x5C) | (set ? 0x20 : 0)), (uint8_t)(set ? 0x7D : 0x79) };
             answer(m, 0xC, std::vector<uint8_t>(word, word + 2));
             return true;
         }
@@ -454,6 +466,8 @@ static void injected(long iter) {
     if (k == host::kSizeOnly && iter == 200) g_most.size(0x0101, 0x2, 184, 94);
     if (k == host::kHud6wb && iter == 100) g_most.says(0x0101, 0x82, 0xC01, 0xC, 0x1C79, 0);
     if (k == host::kHud6wb && iter == 200) g_most.says(0x0101, 0x82, 0xC01, 0xC, 0x5C79, 0);
+    if (k == host::kHud6wbSet && iter == 100) g_most.says(0x0101, 0x82, 0xC01, 0xC, 0x3C7D, 0);
+    if (k == host::kHud6wbSet && iter == 200) g_most.says(0x0101, 0x82, 0xC01, 0xC, 0x7C7D, 0);
     if (k != host::kMoves) return;
     if (iter == 2) g_most.says(0x0101, 0x82, 0xC01, 0xC, 0x1C78, 0);
     if (iter == 100) { g_most.says(0x0101, 0x82, 0xC01, 0xC, 0x5C78, 0); g_most.size(0x0101, 0x2, 184, 94); }
@@ -900,7 +914,7 @@ int main(int argc, char** argv) {
         { "6wa", "w", true }, { "6wa-hud05", "s", true }, { "6wa-f15", "c", false }, { "6wa-f15-found", "c", false },
         { "6wa-f15-later", "wc", true }, { "6wa-silent", "w", true }, { "6wa-refuses", "wc", true },
         { "6wb-found", "B", false }, { "6wb-forced6wa", "s", true }, { "6wb-forced-later", "ws", true }, { "6wa-moves", "wsw", true }, { "6wa-navsays", "w", true },
-        { "6wa-onhud", "s", true }, { "6wa-incluster", "s", true }, { "6wa-hudoff", "w", true }, { "6wa-oldsize", "s", true },
+        { "6wa-onhud", "s", true }, { "6wa-mini", "s", true }, { "6wa-mini-off", "w", true }, { "6wa-incluster", "s", true }, { "6wa-hudoff", "w", true }, { "6wa-oldsize", "s", true },
         { "6wa-sizeonly", "s", true }, { "6wa-sizestays", "s", true }, { "6wa-sizeasked", "s", true },
         { "6wa-found", "w", true }, { "6wa-nohud", "w", true }, { "6wa-wide", "c", false }, { "6wa-wide-forced", "c", false },
         { "6wa-wide-off", "w", true }, { "6wa-wide-forced-off", "w", true }, { "6wa-f15-off", "w", true },
@@ -919,6 +933,8 @@ int main(int argc, char** argv) {
     const Where& both = places["6wb-hud-both"];
     check("a 6WB whose HUD is on: nothing drawn in the cluster, the HUD gets all of it", !says.hidden && (!have || says.hud >= both.hud));
     check("... switched off during a route: in the cluster until it is on again", !have || (says.cluster > 0 && says.cluster < both.cluster));
+    const Where& set = places["6wb-hud-set"];
+    check("... the same with 0x0004 always set in its word", !set.hidden && set.cluster == says.cluster && set.hud == says.hud && set.shows == says.shows);
     check("... with the word 'both' in hud.on: in both all the time", !have || (both.cluster > 0 && !both.hidden));
     check("... that never says so: in both", !have || places["6wb-hud-found"].cluster == places["6wb-hud"].cluster);
     printf("     6WB with a HUD: cluster %d (hidden %d), HUD %d, shown %d times; both: cluster %d (hidden %d), HUD %d\n", says.cluster, says.hidden, says.hud,
@@ -936,6 +952,8 @@ int main(int argc, char** argv) {
     check("... with the word right when asked for: the same, not drawn twice", went["6wa-sizeasked"].shown == went["6wa-sizestays"].shown &&
           found["6wa-sizeasked"].tail == found["6wa-incluster"].tail);
     check("... and the word asked for once more at each move", went["6wa-sizeonly"].asked01 == 3 && went["6wa-sizeasked"].asked01 == 2);
+    check("a MINI, 0x0004 always set: on the HUD the stream of a 6WA there", !found["6wa-mini"].tail.empty() && found["6wa-mini"].tail == found["6wa-onhud"].tail);
+    check("... with its HUD off that of a plain 6WA", !found["6wa-mini-off"].tail.empty() && found["6wa-mini-off"].tail == found["6wa"].tail);
     check("the HUD off: the same stream as a plain 6WA", !found["6wa-hudoff"].tail.empty() && found["6wa-hudoff"].tail == found["6wa"].tail);
     check("a 6WB forced to 6WA with its HUD on: the same stream", !found["6wb-forced6wa"].tail.empty() &&
           found["6wb-forced6wa-hud"].tail == found["6wb-forced6wa"].tail);

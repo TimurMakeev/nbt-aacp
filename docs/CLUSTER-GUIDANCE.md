@@ -123,7 +123,7 @@ Seen in the logs and traces of the discussions, simulated on a PC (`test_cluster
 
   | Ends in | Cluster | Head-up display | Seen on |
   |---|---|---|---|
-  | no answer | Basic | - | a MINI F56 and one more car. The log says 6WB then, which is wrong |
+  | no answer | Basic | - | a MINI F56, an i3 and one more car. `nbt-cluster.log` says 6WB then, which is wrong; `knob.log` says `base cluster (KOMBI low)` |
   | `03 C0 A0` | 6WA-extended | no | an F31 and one more car |
   | `00 C0 70` | 6WA-full | the list doesn't tell | F10, F11, F15, F25 |
   | `01 C0 A0` | 6WB | the list doesn't tell | every one that answered. Area 0x17 tells it apart from a 6WA-extended |
@@ -149,6 +149,8 @@ Seen in the logs and traces of the discussions, simulated on a PC (`test_cluster
   94 on the HUD, 226 x 160 in the cluster. The picture follows it, and is drawn again when the guidance moves (268).
   That size only comes with a move. At the start the cluster's state word tells instead (82/00 C01, asked for once):
   `5C78` the guidance is on the HUD, `5C7C` the HUD is on but the guidance is in the cluster (F82).
+  Where the word's last bit (0x0001) is set, 0x0004 says nothing: an F10 (`7C7D`, 223) and a MINI F56 (`7FFD`, 512)
+  have it set all the time, with the HUD off too (`3C7D`, `3FFD`).
   With `5C7C` the picture goes into 0x05 / 0x06 at its full size, as BMW's own navigation sends it on an F34 (69): the cluster
   shows nothing of 0x09 / 0x0A there (F82, 268): car (F82). With the HUD off it stays in 0x09 / 0x0A (F33).
   An F33 names a new size at each move but never sends the word (268), so whichever changed last counts, and the word is

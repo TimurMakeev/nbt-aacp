@@ -58,8 +58,8 @@ static bool pageIsOurs(const std::string& rules,const char* type) {
     return best.data&&hasSeeThrough(best.data,best.len,2072);
 }
 // a menu entry's rule as the car's file has them
-static std::string entry(const char* type,unsigned app,unsigned list,unsigned before) {
-    return field(1,field(1,field(1,num(1,22004)+num(2,22005)+num(3,app)+num(7,list)+num(8,112)+num(9,before)+num(10,0)))+field(4,"pluginApp")+field(5,"")+field(6,type)+field(7,"")+field(8,"")+num(9,0));
+static std::string entry(const char* type,unsigned app,unsigned list,unsigned before,unsigned page) {
+    return field(1,field(1,field(1,num(1,page)+num(2,page+1)+num(3,app)+num(7,list)+num(8,112)+num(9,before)+num(10,0)))+field(4,"pluginApp")+field(5,"")+field(6,type)+field(7,"")+field(8,"")+num(9,0));
 }
 static std::string file(const std::string& rules) { return field(1,rules); }
 static bool readFile(const char* path,std::string& out) {
@@ -126,9 +126,9 @@ int main(int argc,char** argv) {
     }
     {   // The fork registers as Multimedia itself. Do not duplicate its existing row.
         std::string o;
-        const std::string settings=entry("Settings",9,1145,0);
+        const std::string settings=entry("Settings",9,1145,0,22004);
         for (int before : {8,100}) {
-            const std::string media=entry("Multimedia",1,617,before);
+            const std::string media=entry("Multimedia",1,617,before,27014);
             for (const std::string& rows : {settings+media,media+settings,media}) {
                 check("Multimedia keeps the stock list and projection rules are still installed",
                       run(file(rows+base+plain+bmwPage+list),o)==kPatched&&g_made==6&&o==file(rows+base+choice+plain+ourPage+list));

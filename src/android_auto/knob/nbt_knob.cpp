@@ -2939,7 +2939,7 @@ nbt::most::Msg favMsg(uint16_t src, uint16_t dst, unsigned button, uint8_t v) {
 
 unsigned g_auxButton = 7, g_aaButton = 8;
 long long g_favNextCheck = 0;
-const char* const kFavDone = "/fs/ram3/nbt-aa-fav-done";                          // the first session of this boot
+const char* const kFavDone = "/fs/ram3/nbt-aa-fav-done";                          // the first session of this boot, or since the car was switched off (native_service)
 // A phone session starts (user 2026-12-06; until then "start at boot", once per boot): each session native_service
 // starts (session=N in /fs/ram3/nbt-aa-state, once it says state=running AND /fs/ram3/nbt-aa-step says "ready" — the
 // first picture has actually arrived, so wireless waiting does not fire early) is taken once; the number taken is kept
@@ -3978,7 +3978,7 @@ int g_subscribeTries = 0;
 struct Call { int st, dir; std::string number, name; };
 Call g_call;
 long long g_callPollMs = 0, g_titlePollMs = 0;
-std::string g_title;
+std::string g_title, g_song;   // the track list's title as shown (shownTitle), and the song's alone
 songs::Queue g_songs;           // kSongs: the queue as read, ...
 unsigned g_songFirst = 0;       // ... the song in the list's first row
 int g_songPlaying = -1;         // ... and the one playing (0-based)
@@ -4265,6 +4265,7 @@ bool trackList() {
 // the track list: the cluster draws symbol 01 (top) as next, 02 (bottom) as previous (car 2026-12-03, user); it
 // closes by itself 5 s after the last action, and with iDrive's list while iDrive still opens its own
 void mediaList(unsigned focus) {
+    g_song = nowLines()[0];
     g_title = shownTitle();
     begin(kMedia, kombi::skipListInfo(), kTimeoutMs);
     add(kombi::symbolRow(1, 2), "next");
@@ -4401,7 +4402,7 @@ void skipTrack(nbt::most::Client& most, bool next) {
 // looked at with a key or a list of ours). Not with the iPhone's queue there: the roller opens the songs, not this list.
 void keepTitle(nbt::most::Client& most, long long hmi, bool hmiFree, long long now) {
     static long long next = 0;
-    if (g_cur.kind != kNone || now < next) return;
+    if (g_basic || g_cur.kind != kNone || now < next) return;
     next = now + 500;
     if (access("/fs/ram3/nbt-aa-call", F_OK) == 0) { g_closedMs = now; return; }   // after it the title is sent anew
     if (!hmiFree || g_lastSource != (int)g_auxSource || callNow() || !trackList()) return;
@@ -4532,7 +4533,7 @@ void callAgain(nbt::most::Client& most, const char* why) {
 void onTurn(nbt::most::Client& most, int steps) {
     const int dir = steps > 0 ? 1 : -1;
     if (g_cur.kind != kNone && g_cur.kind != kEnded) {
-        g_skipMs = 0;
+        g_skipMs = 0;   // the driver picks a row: it stays
         for (; steps; steps -= dir) {
             if (g_cur.kind == kSongs) songMove(most, dir);
             else if (moveFocus(dir)) position(most);
@@ -4662,6 +4663,9 @@ void step(nbt::most::Client& most) {
     basicAnswered = g_basicAnswered;
     pthread_mutex_unlock(&g_mx);
     const long long now = nowMs();
+    static long long hmiSeen = 0;
+    if (hmi != hmiSeen) printf("[Cluster] the HMI's own list %s, %lld ms ago\n", hmiClosed ? "closed" : "sent", now - hmi);
+    hmiSeen = hmi;
     if (!g_probeMs) { probe(most); g_probeMs = now; }
     else if (!g_probeAgain && !kombiAnswered && now - g_probeMs >= kbasic::kDecideMs / 2) { probe(most); g_probeAgain = true; }
     const int kind = kbasic::decide(kombiAnswered, basicAnswered, now - g_probeMs);
@@ -4675,9 +4679,6 @@ void step(nbt::most::Client& most) {
         g_basic = basic;
         g_kind = kind;
     }
-    static long long hmiSeen = 0;
-    if (hmi != hmiSeen) printf("[Cluster] the HMI's own list %s, %lld ms ago\n", hmiClosed ? "closed" : "sent", now - hmi);
-    hmiSeen = hmi;
     // the HMI's notifications: asked for until it answers (it sends its lists' state at once), again every 10 s (car
     // 2026-12-03: asked once at start, right after boot, the HMI's "Connect telephone" stayed over ours)
     if (!heard && now >= g_subscribeAt) {
@@ -4721,8 +4722,9 @@ void step(nbt::most::Client& most) {
     }
     // an HMI that never answers our notification request: its own empty list ("No entries exist") comes ~100 ms after
     // each key and stays over ours (bartekbilin, discussion 40, F10 6WA; car 2026-12-25): ours again after every key.
-    // Keys closer together than that: once each time the time is up, and once after the last
-    if (key && !heard) {
+    // Keys closer together than that: once each time the time is up, and once after the last. On the basic cluster the HMI
+    // writes its own line at each key too (car 2026-12-23)
+    if (key && (!heard || g_basic)) {
         if (!g_cur.againAt) g_cur.againAt = nowMs() + kAgainMs;
         else g_cur.againKeyAt = nowMs();
     }
@@ -4744,7 +4746,13 @@ void step(nbt::most::Client& most) {
         }
         if (shownTitle() != g_title) {
             const long long until = g_cur.until, againAt = g_cur.againAt, againKeyAt = g_cur.againKeyAt;
-            mediaList(kbasic::backToTitle(g_skipMs, now, true) ? 2 : g_cur.focus);
+            const unsigned focus = g_cur.focus;
+            const long long skipMs = g_skipMs;
+            const std::string was = g_song;
+            mediaList(focus);
+            const kbasic::Track t = kbasic::redrawn(focus, skipMs, now, was, g_song);
+            g_cur.focus = t.focus;
+            g_skipMs = t.skipMs;
             g_cur.until = until;
             g_cur.againAt = againAt;
             g_cur.againKeyAt = againKeyAt;

@@ -139,6 +139,10 @@ inline bool hudSized(int w, int h) { return w > 0 && w <= 200 && h > 0 && h <= 1
 // The cluster's state word (82/00 C01) can be asked for at any time: 0x4000 the HUD is on, 0x0004 the guidance is in the
 // cluster all the same (the F82: 5C78 on the HUD, 5C7C in the cluster). state: the word, -1 not known. Without the HUD
 // bit the size decides, as before
+// Its bits that say so, 0x4004. Some clusters have 0x0004 set all the time, with the HUD off too: grzegorz914's F10 (7C7D / 3C7D,
+// 223) and Loic-Besac's MINI F56 (7FFD / 3FFD, 512). Both have 0x0001 set, the ones where it moves with the guidance do not
+// (FFFF, no state word: as it was, all of them)
+inline int placeBits(unsigned word) { return (int)(word & ((word & 0x0001) && (word & 0xFFFF) != 0xFFFF ? 0x4000u : 0x4004u)); }
 inline bool onHud(int state, int w, int h) {
     return state > 0 && (state & 0x4000) ? !(state & 0x0004) : hudSized(w, h);
 }
