@@ -37,4 +37,4 @@ def audit(folder):
         if deps!=set(expected['libraries']) or unknown:
             raise ValueError((name,deps,unknown))
         count+=len(symbols)
-    print(f'Checked {count} dynamic imports across six programs')
+    print(f'Checked {count} dynamic imports across {len(reference["programs"])} programs')

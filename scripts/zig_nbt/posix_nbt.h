@@ -186,6 +186,9 @@ int lstat(const char *,struct stat *);
 #define S_ISDIR(m) (((m)&0xf000)==0x4000)
 int stat(const char *,struct stat *); int fstat(int,struct stat *); int mkdir(const char *,mode_t);
 int fcntl(int,int,...); int open(const char *,int,...); int access(const char *,int);
+struct utimbuf;
+int utime(const char *,const struct utimbuf *);
+ssize_t pread(int,void *,size_t,off_t);
 ssize_t pwrite(int,const void *,size_t,off_t);
 off_t lseek(int,off_t,int); int fseeko(FILE *,off_t,int); off_t ftello(FILE *);
 int fileno(FILE *); int isatty(int); int fsync(int); void sync(void); int mkstemp(char *); long sysconf(int);

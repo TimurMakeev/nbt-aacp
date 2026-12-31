@@ -93,7 +93,7 @@ def main():
         objects = group('carplay')
         if any('mirror' in path.name for path in objects):
             raise ValueError('Recompile the NBT CarPlay group without mirroring')
-        link('nbt_carplay',obj('read_pipe'),*objects,
+        link('nbt_carplay',*group('carplay-pipe'),*objects,
              *(work/('lib'+lib+'.a') for lib in libs_cp),usb,libs/'libsocket.so.3')
         _, imports, _ = imports22.metadata(out/'nbt_carplay')
         if 'spawn' not in imports or imports & {'fork', 'vfork', 'popen'}:
@@ -105,6 +105,7 @@ def main():
         if b'--video-selftest' in data:
             raise ValueError('Unexpected emulator self-test in nbt_carplay')
     carplay()
+    link('native_service',obj('nbt_native_service'),*group('service-pipe'))
     link('nbt_decoder',obj('nbt_decoder'),work/'libavcodec.a',work/'libavutil.a')
     hmi = libs if use_index else Path('local/hmi-libs')
     link('libNbtAndroidAutoMain.so',obj('aa_entry_plugin'),obj('plugin_lifetime'),'--fini=nbt_plugin_fini',

@@ -10,14 +10,11 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILD = '200.2'
-VERSION = f'2026.12.29.{BUILD}-3e3d2b7f'
+BUILD = '200.3'
+VERSION = f'2026.12.30.{BUILD}-3e3d2b7f'
 NAME = 'NBT-AndroidAuto-Installer-200-3e3d2b7f-python'
 DIGEST = 'f30a693925b27e21739e613d8ac4d2ab638c2e813333292a6cec86061debf674'
 ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/18123619229/zip'
-SERVICE_NAME = 'NBT-AndroidAuto-Installer-191-0d595c18-python'
-SERVICE_DIGEST = 'ad332ba05cecd899429c507715bc34cbe8373968b991d2b3466a396195fa25d8'
-SERVICE_ARTIFACT = 'repos/valinet/nbt-aacp/actions/artifacts/18075530492/zip'
 APP = f'NBT-AACP-{BUILD}'
 PY = sys.executable
 
@@ -55,7 +52,7 @@ def main():
         sys.exit('Missing files (see BUILD.ru.md): '+', '.join(missing))
     print('NBT AACP prerequisites OK. Link mode:', 'import indexes' if indexed else 'device libraries',flush=True)
     run(PY,'-B','scripts/check_ru.py')
-    for name, digest, artifact in [(NAME, DIGEST, ARTIFACT), (SERVICE_NAME, SERVICE_DIGEST, SERVICE_ARTIFACT)]:
+    for name, digest, artifact in [(NAME, DIGEST, ARTIFACT)]:
         kit = ROOT / 'build' / (name + '.zip')
         if not kit.exists():
             if args.check:

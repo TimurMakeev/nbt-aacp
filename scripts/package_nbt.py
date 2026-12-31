@@ -1,5 +1,5 @@
 from pathlib import Path as P
-from build_mac_zig import VERSION, SERVICE_NAME, SERVICE_DIGEST
+from build_mac_zig import VERSION
 import hashlib,json,shutil,sys,xml.etree.ElementTree as ET, zipfile,io
 stock=P(sys.argv[1])/'payload'
 work=P(sys.argv[3])
@@ -42,12 +42,8 @@ if camera_cluster:
     assert b'/fs/ram3/nbt-aa-camera' in (programs/binary).read_bytes()
 for binary in ['nbt_knob','nbt_carplay','nbt_decoder','nbt_remote','libNbtAndroidAutoMain.so']:
  assert b'carplay.mapgestures' in (programs/binary).read_bytes(), binary
-# Build 191 carries the FC fallback for NBT 2012. Its service sources match this tree.
-service_kit=P('build')/(SERVICE_NAME+'.zip')
-assert sha(service_kit.read_bytes())==SERVICE_DIGEST
-with zipfile.ZipFile(service_kit) as z:
- service=z.read(SERVICE_NAME+'/payload/slot/native_service')
-assert sha(service)=='cf2a9948f701289d64df737f6abc12c60f5e9885a7e600313de68cbe3903d38d'
+service=(programs/'native_service').read_bytes()
+assert service.startswith(b'\x7fELF') and b' usb -vvv\0' in service and b' usb -v\0' not in service
 # Ensure both the UI and AirPlay negotiation were built with the optional codec.
 for binary in ('nbt_carplay', 'nbt_remote', 'libNbtAndroidAutoMain.so'):
  assert b'carplay.alac' in (programs/binary).read_bytes(), binary

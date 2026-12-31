@@ -417,7 +417,7 @@ static unsigned found_aoa;        /* product id of the last accessory-mode devic
 static char found_id[NBT_USB_ID_MAX + 1];   /* the <id> of the last candidate (nbt_devices.h; "" for the board) */
 
 /* ---- per-device use (nbt_devices.h) ---- */
-static int g_usb_verbose;   /* the usb tool is asked with -v: its plain output named no serial number */
+static int g_usb_verbose;   /* the usb tool is asked with -vvv: its plain output omitted a serial number */
 static char g_switched_id[NBT_USB_ID_MAX + 1];   /* the ticked phone found last in its normal mode: an accessory-mode
                                                     device without a serial of its own is that phone */
 static struct {
@@ -570,7 +570,7 @@ static int find_phone(int* bus, int* device)
     int have_cls[16];
     char serial[16][80], product[16][80];
 again:
-    f = popen(g_usb_verbose ? "LD_LIBRARY_PATH=/lib:/usr/lib:/opt/sys/lib usb -v"
+    f = popen(g_usb_verbose ? "LD_LIBRARY_PATH=/lib:/usr/lib:/opt/sys/lib usb -vvv"
                             : "LD_LIBRARY_PATH=/lib:/usr/lib:/opt/sys/lib usb", "r");
     b = -1, result = 0, matches = 0, n = 0, serials = 0, phones = 0;
     if (!f)
@@ -602,7 +602,8 @@ again:
             usb_product(line, product[n - 1], sizeof(product[n - 1]));
         } else if (sscanf(line, "Serial Number : %79[^\r\n]", text) == 1) {
             snprintf(serial[n - 1], sizeof(serial[n - 1]), "%s", text);
-            ++serials;
+            if (strcasecmp(text, "N/A"))
+                ++serials;
         } else if (!have_cls[n - 1] && sscanf(line, "Class : 0x%x", &x) == 1) {
             cls[n - 1] = x; /* the first Class line is the device class */
             have_cls[n - 1] = 1;
@@ -634,11 +635,10 @@ again:
             g_probed[i] = g_probed[--g_probed_n];
     }
 
-    /* the usb tool's plain output without "Serial Number" lines (which it is has not been looked at on a car): with
-     * -v from now on, before anything is learned by vendor and product */
-    if (n && !serials && !g_usb_verbose) {
+    /* QNX may only print the serial at -vvv. Retry before learning devices by vendor and product. */
+    if (serials < n && !g_usb_verbose) {
         g_usb_verbose = 1;
-        printf("[native] usb: no serial numbers in its plain output: asked with -v from now on\n");
+        printf("[native] usb: missing serial number in plain output: asked with -vvv from now on\n");
         goto again;
     }
     g_phone_present = 0;
@@ -725,7 +725,7 @@ again:
     if (phones && !serials) {
         static int said;
         if (!said++)
-            printf("[native] usb -v names no serial numbers either: USB devices are told apart by vendor and product\n");
+            printf("[native] usb -vvv names no serial numbers either: USB devices are told apart by vendor and product\n");
     }
     car_iphone_names();
     g_phone_kind = matches != 1                                            ? 0

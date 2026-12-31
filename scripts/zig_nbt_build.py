@@ -87,8 +87,10 @@ def jobs(out):
     headers_by_name['sys/ioctl.h'] = 'posix_nbt.h'
     headers_by_name['syslog.h'] = 'syslog_nbt.h'
     headers_by_name['sys/usbdi.h'] = 'usb_nbt.h'
-    headers_by_name.update(dict.fromkeys(('sys/pathmgr.h','sys/statvfs.h','sys/procfs.h','sys/dispatch.h',
+    headers_by_name.update(dict.fromkeys(('sys/pathmgr.h','sys/procfs.h','sys/dispatch.h',
                                          'sys/iofunc.h','spawn.h','setjmp.h'), 'process_nbt.h'))
+    headers_by_name['sys/statvfs.h'] = 'statvfs_nbt.h'
+    headers_by_name['utime.h'] = 'posix_nbt.h'
     headers_by_name['uchar.h'] = 'portable.h'
     for name, header in headers_by_name.items():
         dst = headers / name
@@ -158,8 +160,10 @@ def jobs(out):
               'aa_wifi.c','aa_wifi_tcp.c','aa_bt.c'):
         yield 'android', aa/p, base + inc(w/'reference/src', w/'reference/include', Path('src/wifi')) + [
             '-DNBT_AA_TLS_HANDSHAKE','-DNBT_AA_CAPTURE','-DNBT_AA_WIFI']
+    yield 'services', aa/'nbt_native_service.c', pipe
     yield 'services', aa/'decoder/nbt_decoder.c', inc(mbed/'include',w/'ffmpeg')
-    yield 'support', PORT/'read_pipe.c', []
+    yield 'carplay-pipe', PORT/'read_pipe.c', []
+    yield 'service-pipe', PORT/'read_pipe.c', ['-DNBT_SERVICE_PIPE']
     yield 'support', PORT/'moddi3.c', ['-fno-pic']
     yield 'support', PORT/'start_i386.c', ['-fno-pic']
 

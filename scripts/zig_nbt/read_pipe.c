@@ -1,4 +1,4 @@
-/* Only cp_usb's sequential pidin query uses this shim. On Neutrino 6.5,
+/* One sequential reader per process. On Neutrino 6.5,
  * fork() fails once CarPlay has started its watch and USB threads. */
 #include <unistd.h>
 #include <stdio.h>
@@ -13,10 +13,18 @@ static pid_t child;
 
 FILE *nbt_read_open(const char *command, const char *mode)
 {
+#ifdef NBT_SERVICE_PIPE
+    /* native_service passes fixed USB commands or a pidin query with a numeric PID. */
+    const char *path = "/bin/sh";
+    char *args[] = {"sh", "-c", (char *)command, NULL};
+#else
+    const char *path = "/bin/pidin";
     char *args[] = {"pidin", "arg", NULL};
+    if (!command || strcmp(command, "pidin arg")) { errno = EINVAL; return NULL; }
+#endif
     struct inheritance inh = {0};
     int ends[2], saved;
-    if (!command || !mode || strcmp(command, "pidin arg") || strcmp(mode, "r")) {
+    if (!command || !mode || strcmp(mode, "r")) {
         errno = EINVAL;
         return NULL;
     }
@@ -30,7 +38,7 @@ FILE *nbt_read_open(const char *command, const char *mode)
         return NULL;
     }
     int map[] = {STDIN_FILENO, ends[1], STDERR_FILENO};
-    child = spawn("/bin/pidin", 3, map, &inh, args, NULL);
+    child = spawn(path, 3, map, &inh, args, NULL);
     saved = errno;
     close(ends[1]);
     if (child < 0) {

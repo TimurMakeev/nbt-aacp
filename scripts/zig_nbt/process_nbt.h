@@ -7,11 +7,6 @@ extern "C" {
 #endif
 int pathmgr_symlink(const char *,const char *);
 int pathmgr_unlink(const char *);
-struct statvfs {
-    uint32_t f_bsize, f_frsize, f_blocks, high_blocks, f_bfree, high_free, f_bavail;
-    uint32_t opaque[64];
-};
-int statvfs(const char *,struct statvfs *);
 typedef struct { uint32_t bits[2]; } sigset_t;
 struct sigaction { void (*sa_handler)(int); int sa_flags; sigset_t sa_mask; uint32_t opaque[12]; };
 typedef uint32_t sigjmp_buf[128];
