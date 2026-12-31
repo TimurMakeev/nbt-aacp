@@ -148,7 +148,9 @@ enum { NV_INIT = 0, NV_OPEN = 2, NV_CLOSE = 3, NV_CONFIGURE = 4, NV_FRAME = 5, N
 enum { FORMAT_NV12 = 1, PICTURE_FRAME = 3, BUFFERS = 3, SURFACES = 4 };
 /* hardware decoding: CConfVideo decoder type 3 = H.264 (NVVADecoderCreate with 16 reference frames), the library's
  * most surfaces (1-20); our handles 1..HW_HANDLES stand for them in FFmpeg's VDPAU frames */
-enum { DECODER_H264 = 3, HW_HANDLES = 20, HW_GIVE_UP = 10 };
+/* HW_FEW: the second try when the car has too little video memory left for all of them (1.4 MB each at 1280x720); no log
+ * has more than 8 in use */
+enum { DECODER_H264 = 3, HW_HANDLES = 20, HW_FEW = 12, HW_GIVE_UP = 10 };
 
 static void* nv_method(void* obj, int index) { return (*(void***)obj)[index]; }
 
@@ -305,6 +307,7 @@ static struct {
     void* surf[HW_HANDLES + 1];       /* the car's surface for each handle, 0 = none yet */
     void* table[2 * (HW_HANDLES + 1)];/* reference table for VideoDecode: row = handle */
     volatile int in_use[HW_HANDLES + 1];
+    int handles;                      /* how many the car's stream has: HW_HANDLES or HW_FEW */
     uint8_t token[HW_HANDLES + 1];
     uint8_t bsp[BSP_SIZE];
     unsigned long pictures, errors, in_a_row;
@@ -3823,7 +3826,7 @@ static int hw_get_buffer(AVCodecContext* avctx, AVFrame* frame, int flags)
 {
     if (frame->format != AV_PIX_FMT_VDPAU)
         return avcodec_default_get_buffer2(avctx, frame, flags);
-    for (int h = 1; h <= HW_HANDLES; ++h) {
+    for (int h = 1; h <= g_hw.handles; ++h) {
         if (g_hw.in_use[h])
             continue;
         frame->buf[0] = av_buffer_create(&g_hw.token[h], 1, hw_release, (void*)(intptr_t)h, 0);
@@ -3833,7 +3836,7 @@ static int hw_get_buffer(AVCodecContext* avctx, AVFrame* frame, int flags)
         frame->data[3] = (uint8_t*)(intptr_t)h;
         return 0;
     }
-    say("hw: all %d surfaces in use", HW_HANDLES);
+    say("hw: all %d surfaces in use", g_hw.handles);
     return AVERROR(ENOMEM);
 }
 
@@ -3868,7 +3871,7 @@ static int car_reconfigure_hw(int w, int h, int pic_w, int pic_h)
     const struct rect source = {0, 0, (uint32_t)pic_w, (uint32_t)rows};
     const struct rect destination = {0, 0, (uint32_t)g_car.buf_w, (uint32_t)g_car.out_h};
     const struct conf_video conf = {(uint32_t)w, (uint32_t)h, 1.0f, (float)STREAM_FPS, 0, DECODER_H264, 0, 0, 0,
-                                    50000000u, 0, HW_HANDLES, STREAM_ID};
+                                    50000000u, 0, (uint32_t)g_hw.handles, STREAM_ID};
     void* nv = g_car.nv;
     uint32_t* const seq_slot = (uint32_t*)((uint8_t*)g_car.stream + CVIDEO_SEQ_AT);
 
@@ -3939,7 +3942,15 @@ static enum AVPixelFormat hw_get_format(AVCodecContext* avctx, const enum AVPixe
             const struct rect whole = {0, 0, (uint32_t)w, (uint32_t)h};
             say("hw: stream %dx%d (picture %dx%d, %d rows shown), profile %d level %d: asking the car to decode it", w, h,
                 avctx->width, avctx->height, rows, avctx->profile, avctx->level);
+            g_hw.handles = HW_HANDLES;
             int r = car_stream_with(w, h, DECODER_H264, HW_HANDLES, &source, &destination, direct ? rows : h);
+            /* the phone's reference pictures, the one being decoded, three on the way to the display, the reader's */
+            if (r != 0 && avctx->refs + 5 <= HW_FEW) {
+                say("hw: the car refused %d surfaces, trying %d (%d reference pictures)", HW_HANDLES, HW_FEW, avctx->refs);
+                r = car_stream_with(w, h, DECODER_H264, HW_FEW, &source, &destination, direct ? rows : h);
+                if (r == 0)
+                    g_hw.handles = HW_FEW;
+            }
             if (r != 0 && direct) {
                 say("hw: the car refused %dx%d buffers, trying %dx%d (the rows scaled twice)", w, rows, w, h);
                 r = car_stream_with(w, h, DECODER_H264, HW_HANDLES, &source, &whole, h);

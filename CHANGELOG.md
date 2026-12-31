@@ -129,6 +129,9 @@ seen in a car, "host" that it was only tested on a PC or in the emulator.
 
 ### Cameras
 
+- **The phone's picture is decoded by the car's hardware even with little video memory left.** In an X3 F25 the memory ran out when
+  the phone connected after the reverse camera had been on: the picture was decoded on the CPU, our picture program crashed and the head unit
+  restarted soon after. It asks for less memory at a second try now (CamelotActual, 537; logisk): host, not in a car yet.
 - **Front side cameras over CarPlay or Android Auto stay on.** They went grey after about a second: with our video stream open
   next to theirs, BMW's window server takes the camera for frozen. Ours is closed while they are open now (Selberg666;
   PCichowczyc worked out how to close and reopen it in an F11, discussion 120), also when another camera view was open before
